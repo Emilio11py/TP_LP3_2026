@@ -9,6 +9,7 @@ import (
 	"testing"
 )
 
+// TestAlmacenamientoYVerificacionContrasena comprueba contraseñas actuales y hashes anteriores.
 func TestAlmacenamientoYVerificacionContrasena(t *testing.T) {
 	const password = "desktop-test-password"
 	if !VerificarContrasena(password, password) {

@@ -18,12 +18,15 @@ import (
 	"tp-backend/internal/services"
 )
 
+// maxDocumentSize es el límite de tamaño de cada archivo adjunto (5 MB).
 const maxDocumentSize = 5 << 20
 
 type App struct {
-	DB       *sql.DB
-	Origin   string
-	mu       sync.Mutex
+	DB     *sql.DB
+	Origin string
+	// El mutex evita que dos peticiones lean o modifiquen sesiones al mismo tiempo.
+	mu sync.Mutex
+	// Las sesiones se guardan en memoria mientras la API está funcionando.
 	sessions map[string]session
 }
 
@@ -32,6 +35,7 @@ type session struct {
 	expires time.Time
 }
 
+// CrearEnrutador conecta cada ruta de la API con la función que la atiende.
 func CrearEnrutador(db *sql.DB, allowedOrigin string) http.Handler {
 	app := &App{
 		DB:       db,
@@ -39,6 +43,7 @@ func CrearEnrutador(db *sql.DB, allowedOrigin string) http.Handler {
 		sessions: make(map[string]session),
 	}
 	mux := http.NewServeMux()
+	// Cada ruta combina el método HTTP con la dirección que usa el frontend.
 	mux.HandleFunc("GET /api/health", app.verificarEstado)
 	mux.HandleFunc("POST /api/auth/login", app.iniciarSesion)
 	mux.HandleFunc("POST /api/auth/register", app.registrarUsuario)
@@ -64,10 +69,12 @@ func CrearEnrutador(db *sql.DB, allowedOrigin string) http.Handler {
 	return app.configurarCORS(mux)
 }
 
+// configurarCORS permite las llamadas del frontend y responde las solicitudes previas del navegador.
 func (a *App) configurarCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" {
+			// Solo se aceptan peticiones de la dirección configurada para Angular.
 			if origin != a.Origin {
 				escribirError(w, http.StatusForbidden, "Origen no permitido")
 				return
@@ -78,6 +85,7 @@ func (a *App) configurarCORS(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, OPTIONS")
 			w.Header().Set("Access-Control-Expose-Headers", "Content-Disposition")
 		}
+		// El navegador consulta primero qué métodos y encabezados puede usar.
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -86,6 +94,7 @@ func (a *App) configurarCORS(next http.Handler) http.Handler {
 	})
 }
 
+// verificarEstado confirma que la API puede consultar la base de datos.
 func (a *App) verificarEstado(w http.ResponseWriter, r *http.Request) {
 	if err := a.DB.PingContext(r.Context()); err != nil {
 		escribirError(w, http.StatusServiceUnavailable, "Base de datos no disponible")
@@ -94,6 +103,7 @@ func (a *App) verificarEstado(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, map[string]string{"estado": "ok"})
 }
 
+// iniciarSesion valida las credenciales y devuelve un token para las siguientes peticiones.
 func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		NroCedula   string `json:"nro_cedula"`
@@ -106,6 +116,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 	}
 	nroCedula := strings.TrimSpace(input.NroCedula)
 	email := strings.TrimSpace(input.Email)
+	// Se permite identificarse con documento o correo, pero no con ambos a la vez.
 	if (nroCedula == "") == (email == "") ||
 		len(nroCedula) > 120 || len(email) > 120 ||
 		input.Contrasenha == "" || len(input.Contrasenha) > 256 {
@@ -123,6 +134,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 	`
 	identifier := email
 	if nroCedula != "" {
+		// El mismo proceso de login acepta documento o correo como identificador.
 		query = `
 			SELECT ID_USUARIO, NRO_CEDULA, NOMBRES, APELLIDOS, CODIGO_MATRICULA,
 			       EMAIL, TELEFONO_CELULAR, CONTRASENHA, ROLE_ACCESO, CARRERA, ACTIVO
@@ -150,6 +162,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if services.EsHashAnterior(storedPassword) {
+		// Reemplaza el hash anterior por la contraseña validada, formato que reconoce la aplicación.
 		if _, err := a.DB.ExecContext(r.Context(),
 			"UPDATE USUARIOS SET CONTRASENHA = ? WHERE ID_USUARIO = ? AND CONTRASENHA = ?",
 			input.Contrasenha, user.IDUsuario, storedPassword,
@@ -159,6 +172,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// El token aleatorio funciona como credencial en las próximas peticiones.
 	tokenBytes := make([]byte, 32)
 	if _, err := rand.Read(tokenBytes); err != nil {
 		escribirError(w, http.StatusInternalServerError, "No se pudo iniciar la sesión")
@@ -166,6 +180,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 	}
 	token := hex.EncodeToString(tokenBytes)
 	a.mu.Lock()
+	// Se limpian sesiones vencidas para que el mapa no crezca indefinidamente.
 	for existing, current := range a.sessions {
 		if time.Now().After(current.expires) {
 			delete(a.sessions, existing)
@@ -180,6 +195,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// obtenerUsuarioActual devuelve los datos del usuario de la sesión activa.
 func (a *App) obtenerUsuarioActual(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if ok {
@@ -187,6 +203,7 @@ func (a *App) obtenerUsuarioActual(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// cerrarSesion elimina el token de la sesión actual.
 func (a *App) cerrarSesion(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.obtenerUsuarioAutenticado(w, r); !ok {
 		return
@@ -198,10 +215,12 @@ func (a *App) cerrarSesion(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// listarActividades devuelve las actividades habilitadas para los usuarios autenticados.
 func (a *App) listarActividades(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.obtenerUsuarioAutenticado(w, r); !ok {
 		return
 	}
+	// Se filtran las actividades inactivas para que no puedan usarse en solicitudes nuevas.
 	rows, err := a.DB.QueryContext(r.Context(), `
 		SELECT ID_ACTIVIDAD, NOMBRE_ACTIVIDAD, ACTIVO
 		FROM ACTIVIDADES
@@ -216,6 +235,7 @@ func (a *App) listarActividades(w http.ResponseWriter, r *http.Request) {
 
 	activities := make([]models.Actividad, 0)
 	for rows.Next() {
+		// Cada fila de SQLite se convierte en el modelo que el frontend recibe como JSON.
 		var activity models.Actividad
 		if err := rows.Scan(&activity.IDActividad, &activity.NombreActividad, &activity.Activo); err != nil {
 			escribirError(w, http.StatusInternalServerError, "No se pudieron leer las actividades")
@@ -230,14 +250,17 @@ func (a *App) listarActividades(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, activities)
 }
 
+// listarSolicitudes devuelve todas las solicitudes a revisores y las propias a estudiantes.
 func (a *App) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
 	}
+	// La consulta base ya reúne los datos de solicitud, detalle y solicitante.
 	query := requestSelect + " ORDER BY s.ID_SOLICITUD_CAE DESC"
 	args := []interface{}{}
 	if !esRevisor(user.RoleAcceso) {
+		// Los estudiantes solo reciben sus solicitudes; el revisor puede verlas todas.
 		query = requestSelect + " WHERE s.ID_USUARIO_SOLICITA = ? ORDER BY s.ID_SOLICITUD_CAE DESC"
 		args = append(args, user.IDUsuario)
 	}
@@ -249,6 +272,7 @@ func (a *App) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, requests)
 }
 
+// obtenerSolicitud busca una solicitud y comprueba que el usuario pueda verla.
 func (a *App) obtenerSolicitud(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
@@ -262,6 +286,7 @@ func (a *App) obtenerSolicitud(w http.ResponseWriter, r *http.Request) {
 	query := requestSelect + " WHERE s.ID_SOLICITUD_CAE = ?"
 	args := []interface{}{id}
 	if !esRevisor(user.RoleAcceso) {
+		// Se filtra también por propietario para impedir consultar solicitudes ajenas.
 		query += " AND s.ID_USUARIO_SOLICITA = ?"
 		args = append(args, user.IDUsuario)
 	}
@@ -277,6 +302,7 @@ func (a *App) obtenerSolicitud(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, requests[0])
 }
 
+// crearSolicitud valida los datos y guarda una nueva solicitud con estado pendiente.
 func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
@@ -302,6 +328,7 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if input.FechaActividad == "" {
+		// Si no se indicó una fecha, se usa la fecha de hoy.
 		input.FechaActividad = time.Now().Format("2006-01-02")
 	}
 	if _, err := time.Parse("2006-01-02", input.FechaActividad); err != nil {
@@ -322,6 +349,7 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// La cabecera y el detalle se guardan juntos para evitar solicitudes incompletas.
 	now := time.Now()
 	tx, err := a.DB.BeginTx(r.Context(), nil)
 	if err != nil {
@@ -361,6 +389,7 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusCreated, map[string]int64{"id_solicitud_cae": requestID})
 }
 
+// resolverSolicitud permite a un revisor aprobar o rechazar una solicitud pendiente.
 func (a *App) resolverSolicitud(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
@@ -393,6 +422,7 @@ func (a *App) resolverSolicitud(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusBadRequest, "La observación es obligatoria al rechazar y no puede superar 256 caracteres")
 		return
 	}
+	// La condición de estado evita que una solicitud ya revisada cambie de decisión.
 	result, err := a.DB.ExecContext(r.Context(), `
 		UPDATE SOLICITUDES_CAES
 		SET ESTADO_SOLICITUD = ?, OBSERVACIONES = ?, FECHA_APROBACION_O_RECHAZO = ?,
@@ -415,6 +445,7 @@ func (a *App) resolverSolicitud(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// listarDocumentos muestra los archivos asociados a una solicitud accesible.
 func (a *App) listarDocumentos(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
@@ -445,6 +476,7 @@ func (a *App) listarDocumentos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
+	// El listado devuelve metadatos; el contenido binario se descarga por otra ruta.
 	type document struct {
 		ID            int    `json:"id_documento"`
 		Tipo          string `json:"tipo_documento"`
@@ -466,6 +498,7 @@ func (a *App) listarDocumentos(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, documents)
 }
 
+// subirDocumento valida y guarda un archivo asociado a una solicitud.
 func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
@@ -500,6 +533,7 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer r.MultipartForm.RemoveAll()
+	// Se lee como máximo un byte más que el límite para detectar archivos demasiado grandes.
 	file, _, err := r.FormFile("documento")
 	if err != nil {
 		escribirError(w, http.StatusBadRequest, "Falta el archivo en el campo documento")
@@ -521,6 +555,7 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusBadRequest, "Tipo de documento obligatorio (máximo 32 caracteres) y observaciones de hasta 180 caracteres")
 		return
 	}
+	// Se guarda el contenido binario junto con su tipo y la solicitud relacionada.
 	result, err := a.DB.ExecContext(r.Context(), `
 		INSERT INTO DETALLE_DOCUMENT_SOLICITUD_CAES
 			(ID_SOLICITUD_CAE, DOCUMENTO, TIPO_DOCUMENTO, OBSERVACIONES)
@@ -538,6 +573,7 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusCreated, map[string]int64{"id_documento": id})
 }
 
+// descargarDocumento entrega un archivo si el usuario puede acceder a su solicitud.
 func (a *App) descargarDocumento(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
@@ -572,12 +608,15 @@ func (a *App) descargarDocumento(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusNotFound, "Documento no encontrado")
 		return
 	}
+	// El encabezado attachment le indica al navegador que descargue el contenido.
+	// El tipo se detecta a partir del contenido antes de enviar el archivo al navegador.
 	w.Header().Set("Content-Type", http.DetectContentType(data))
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="documento-%d"`, id))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
 
+// obtenerUsuarioAutenticado valida el token y carga el usuario que lo utiliza.
 func (a *App) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) (models.Usuario, bool) {
 	token := obtenerTokenAutorizacion(r)
 	if token == "" {
@@ -585,8 +624,10 @@ func (a *App) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) 
 		return models.Usuario{}, false
 	}
 	a.mu.Lock()
+	// El mapa no es seguro para concurrencia, por eso se consulta bajo el mutex.
 	current, exists := a.sessions[token]
 	if exists && time.Now().After(current.expires) {
+		// Un token vencido se borra al detectarlo y deja de ser válido inmediatamente.
 		delete(a.sessions, token)
 		exists = false
 	}
@@ -596,6 +637,7 @@ func (a *App) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) 
 		return models.Usuario{}, false
 	}
 	var user models.Usuario
+	// Se vuelve a leer el usuario para reconocer cambios de rol o desactivaciones recientes.
 	err := a.DB.QueryRowContext(r.Context(), `
 		SELECT ID_USUARIO, NRO_CEDULA, NOMBRES, APELLIDOS, CODIGO_MATRICULA,
 		       EMAIL, TELEFONO_CELULAR, ROLE_ACCESO, CARRERA, ACTIVO
@@ -606,6 +648,7 @@ func (a *App) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) 
 		&user.RoleAcceso, &user.Carrera, &user.Activo,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
+		// Si la cuenta fue desactivada, también se revoca su token en memoria.
 		a.mu.Lock()
 		delete(a.sessions, token)
 		a.mu.Unlock()
@@ -619,10 +662,12 @@ func (a *App) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) 
 	return user, true
 }
 
+// puedeAccederSolicitud comprueba que la solicitud pertenezca al usuario o que este sea revisor.
 func (a *App) puedeAccederSolicitud(r *http.Request, user models.Usuario, requestID int) (bool, error) {
 	query := "SELECT 1 FROM SOLICITUDES_CAES WHERE ID_SOLICITUD_CAE = ?"
 	args := []interface{}{requestID}
 	if !esRevisor(user.RoleAcceso) {
+		// El ID del propietario se agrega a la consulta para limitar el acceso del estudiante.
 		query += " AND ID_USUARIO_SOLICITA = ?"
 		args = append(args, user.IDUsuario)
 	}
@@ -634,6 +679,7 @@ func (a *App) puedeAccederSolicitud(r *http.Request, user models.Usuario, reques
 	return err == nil, err
 }
 
+// La consulta base reúne cabecera, detalle y datos de quien envió la solicitud.
 const requestSelect = `
 	SELECT s.ID_SOLICITUD_CAE, s.FECHA_SOLICITUD, s.HORA_SOLICITUD,
 	       s.ID_ACTIVIDAD, s.ID_USUARIO_SOLICITA, s.ESTADO_SOLICITUD,
@@ -645,6 +691,7 @@ const requestSelect = `
 	JOIN USUARIOS u ON u.ID_USUARIO = s.ID_USUARIO_SOLICITA
 `
 
+// consultarSolicitudes ejecuta la consulta y convierte sus filas en solicitudes.
 func (a *App) consultarSolicitudes(r *http.Request, query string, args ...interface{}) ([]models.SolicitudCAE, error) {
 	rows, err := a.DB.QueryContext(r.Context(), query, args...)
 	if err != nil {
@@ -664,9 +711,11 @@ func (a *App) consultarSolicitudes(r *http.Request, query string, args ...interf
 		}
 		requests = append(requests, item)
 	}
+	// rows.Err detecta errores que aparecieron mientras se recorrían los resultados.
 	return requests, rows.Err()
 }
 
+// obtenerTokenAutorizacion extrae el token del encabezado Bearer.
 func obtenerTokenAutorizacion(r *http.Request) string {
 	header := strings.Fields(r.Header.Get("Authorization"))
 	if len(header) != 2 || !strings.EqualFold(header[0], "Bearer") {
@@ -675,6 +724,7 @@ func obtenerTokenAutorizacion(r *http.Request) string {
 	return header[1]
 }
 
+// esRevisor indica si el rol puede revisar solicitudes y administrar usuarios.
 func esRevisor(role string) bool {
 	switch strings.ToLower(strings.TrimSpace(role)) {
 	case "dir_academica", "dir_carrera":
@@ -684,35 +734,42 @@ func esRevisor(role string) bool {
 	}
 }
 
+// esEstudiante indica si el rol corresponde a un estudiante.
 func esEstudiante(role string) bool {
 	return strings.EqualFold(strings.TrimSpace(role), "estudiante")
 }
 
+// obtenerIDDeRuta lee y valida el identificador numérico incluido en la ruta.
 func obtenerIDDeRuta(r *http.Request) (int, bool) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 	return id, err == nil && id > 0
 }
 
+// decodificarJSON lee un único objeto JSON y rechaza campos desconocidos o cuerpos grandes.
 func decodificarJSON(w http.ResponseWriter, r *http.Request, destination interface{}, maxBytes int64) error {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
 	decoder := json.NewDecoder(r.Body)
+	// Evita aceptar propiedades que el backend no reconoce.
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(destination); err != nil {
 		return err
 	}
 	var extra interface{}
+	// También se rechaza un segundo objeto JSON en el mismo cuerpo.
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return errors.New("el cuerpo debe contener un único objeto JSON")
 	}
 	return nil
 }
 
+// escribirJSON responde con el estado indicado y el valor convertido a JSON.
 func escribirJSON(w http.ResponseWriter, status int, value interface{}) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(value)
 }
 
+// escribirError envía un mensaje de error con el formato JSON usado por la API.
 func escribirError(w http.ResponseWriter, status int, message string) {
 	escribirJSON(w, status, map[string]string{"error": message})
 }

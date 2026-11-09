@@ -11,12 +11,14 @@ import (
 	"tp-backend/internal/services"
 )
 
+// Cambia el rol de un usuario activo desde la terminal.
 func main() {
 	document := flag.String("documento", "", "Número de documento del usuario")
 	role := flag.String("rol", "", "Rol administrativo: dir_academica o dir_carrera")
 	flag.Parse()
 
 	normalizedRole := strings.ToLower(strings.TrimSpace(*role))
+	// El comando solo permite asignar los dos roles administrativos conocidos.
 	if flag.NArg() != 0 || strings.TrimSpace(*document) == "" ||
 		(normalizedRole != "dir_academica" && normalizedRole != "dir_carrera") {
 		log.Fatal("Uso: go run .\\cmd\\set-role -documento NUMERO -rol dir_academica|dir_carrera")
@@ -32,6 +34,7 @@ func main() {
 	}
 
 	var count int
+	// Se exige una única cuenta activa para evitar modificar un usuario incorrecto.
 	if err := db.QueryRow(
 		"SELECT COUNT(*) FROM USUARIOS WHERE CAST(NRO_CEDULA AS TEXT) = ? AND ACTIVO = 1",
 		strings.TrimSpace(*document),
@@ -50,6 +53,7 @@ func main() {
 	fmt.Println("Rol administrativo asignado al usuario seleccionado.")
 }
 
+// obtenerValorDeEntornoOPredeterminado devuelve una variable configurada o su valor por defecto.
 func obtenerValorDeEntornoOPredeterminado(name, fallback string) string {
 	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
 		return value

@@ -18,6 +18,7 @@ import (
 	"tp-backend/internal/services"
 )
 
+// TestCicloDeVidaSolicitud comprueba el recorrido de una solicitud y sus documentos.
 func TestCicloDeVidaSolicitud(t *testing.T) {
 	db := crearBaseDeDatosDePrueba(t)
 	handler := CrearEnrutador(db, "http://localhost:4200")
@@ -145,6 +146,7 @@ func TestCicloDeVidaSolicitud(t *testing.T) {
 	}
 }
 
+// TestAutenticacionYCORS verifica el acceso, las credenciales y los orígenes permitidos.
 func TestAutenticacionYCORS(t *testing.T) {
 	handler := CrearEnrutador(crearBaseDeDatosDePrueba(t), "http://localhost:4200")
 
@@ -171,6 +173,7 @@ func TestAutenticacionYCORS(t *testing.T) {
 	}
 }
 
+// TestRegistroYAdministracionUsuarios comprueba el registro y las acciones administrativas.
 func TestRegistroYAdministracionUsuarios(t *testing.T) {
 	db := crearBaseDeDatosDePrueba(t)
 	handler := CrearEnrutador(db, "http://localhost:4200")
@@ -367,6 +370,7 @@ func TestRegistroYAdministracionUsuarios(t *testing.T) {
 	}
 }
 
+// crearBaseDeDatosDePrueba prepara una base SQLite temporal con datos de ejemplo.
 func crearBaseDeDatosDePrueba(t *testing.T) *sql.DB {
 	t.Helper()
 	db, err := services.AbrirBaseDeDatos(t.Context(), filepath.Join(t.TempDir(), "test.db"))
@@ -444,6 +448,7 @@ func crearBaseDeDatosDePrueba(t *testing.T) *sql.DB {
 	return db
 }
 
+// contrasenaAlmacenadaDePrueba genera el formato de contraseña usado por las pruebas.
 func contrasenaAlmacenadaDePrueba(userID int, password string) string {
 	if userID != 1 {
 		return password
@@ -461,6 +466,7 @@ func contrasenaAlmacenadaDePrueba(userID int, password string) string {
 	}, "$")
 }
 
+// realizarPeticionDePrueba envía una petición HTTP simulada al handler.
 func realizarPeticionDePrueba(handler http.Handler, method, path, token, body, origin string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
@@ -477,6 +483,7 @@ func realizarPeticionDePrueba(handler http.Handler, method, path, token, body, o
 	return response
 }
 
+// numeroComoTextoJSON convierte un ID en texto para usarlo en una ruta de prueba.
 func numeroComoTextoJSON(value int64) string {
 	return strconv.FormatInt(value, 10)
 }

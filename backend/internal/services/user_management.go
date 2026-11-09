@@ -6,7 +6,9 @@ import (
 	"fmt"
 )
 
+// AsegurarEsquemaGestionUsuarios crea la tabla de registros pendientes y sus índices.
 func AsegurarEsquemaGestionUsuarios(ctx context.Context, db *sql.DB) error {
+	// Esta tabla separa las solicitudes de registro de las cuentas ya aprobadas.
 	_, err := db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS USUARIOS_PENDIENTES (
 			ID_USUARIO_PENDIENTE INTEGER PRIMARY KEY,
@@ -27,6 +29,7 @@ func AsegurarEsquemaGestionUsuarios(ctx context.Context, db *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("crear tabla USUARIOS_PENDIENTES: %w", err)
 	}
+	// Solo puede haber una solicitud pendiente por documento.
 	if _, err := db.ExecContext(ctx, `
 		CREATE UNIQUE INDEX IF NOT EXISTS IDX_USUARIOS_PENDIENTES_DOCUMENTO_PENDIENTE
 		ON USUARIOS_PENDIENTES (NRO_CEDULA) WHERE ESTADO = 'PENDIENTE'
@@ -34,6 +37,7 @@ func AsegurarEsquemaGestionUsuarios(ctx context.Context, db *sql.DB) error {
 		return fmt.Errorf("crear índice de solicitudes pendientes: %w", err)
 	}
 	indexes := []string{
+		// La comparación sin distinguir mayúsculas evita duplicar matrícula o correo.
 		"CREATE UNIQUE INDEX IF NOT EXISTS IDX_USUARIOS_PENDIENTES_MATRICULA_PENDIENTE ON USUARIOS_PENDIENTES (LOWER(CODIGO_MATRICULA)) WHERE ESTADO = 'PENDIENTE'",
 		"CREATE UNIQUE INDEX IF NOT EXISTS IDX_USUARIOS_PENDIENTES_EMAIL_PENDIENTE ON USUARIOS_PENDIENTES (LOWER(EMAIL)) WHERE ESTADO = 'PENDIENTE'",
 	}

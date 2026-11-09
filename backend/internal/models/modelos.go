@@ -1,6 +1,6 @@
 package models
 
-// Usuario representa a un usuario en la tabla USUARIOS
+// Usuario representa una cuenta; la contraseña se excluye de las respuestas JSON.
 type Usuario struct {
 	IDUsuario       int    `json:"id_usuario"`
 	NroCedula       int    `json:"nro_cedula"`
@@ -15,6 +15,7 @@ type Usuario struct {
 	Activo          int    `json:"activo"`
 }
 
+// UsuarioPendiente guarda los datos y el estado de un registro en revisión.
 type UsuarioPendiente struct {
 	ID              int    `json:"id"`
 	NroCedula       int    `json:"nro_cedula"`
@@ -32,14 +33,14 @@ type UsuarioPendiente struct {
 	RevisorNombre   string `json:"revisor_nombre,omitempty"`
 }
 
-// Actividad representa un tipo de actividad en la tabla ACTIVIDADES
+// Actividad representa una categoría disponible para crear solicitudes.
 type Actividad struct {
 	IDActividad     int    `json:"id_actividad"`
 	NombreActividad string `json:"nombre_actividad"`
 	Activo          int    `json:"activo"`
 }
 
-// SolicitudCAE representa una solicitud en SOLICITUDES_CAES + DETALLE_SOLICITUDES_CAES
+// SolicitudCAE reúne la solicitud, su detalle y los datos básicos de quien la envió.
 type SolicitudCAE struct {
 	IDSolicitudCAE      int     `json:"id_solicitud_cae"`
 	FechaSolicitud      string  `json:"fecha_solicitud"`

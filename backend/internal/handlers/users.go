@@ -25,6 +25,7 @@ type userInput struct {
 	Activo          int    `json:"activo"`
 }
 
+// registrarUsuario recibe una solicitud para crear una cuenta de estudiante.
 func (a *App) registrarUsuario(w http.ResponseWriter, r *http.Request) {
 	input, user, err := leerDatosUsuario(w, r, true)
 	if err != nil {
@@ -34,6 +35,7 @@ func (a *App) registrarUsuario(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusBadRequest, "El registro público solo admite el rol de estudiante")
 		return
 	}
+	// El registro público siempre queda en revisión; no crea acceso directamente.
 	if err := a.verificarConflictoUsuario(r, user, 0); err != nil {
 		if errors.Is(err, errorUsuarioDuplicado) {
 			escribirError(w, http.StatusConflict, "El documento, matrícula o correo ya corresponde a un usuario")
@@ -58,6 +60,7 @@ func (a *App) registrarUsuario(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// El nuevo usuario queda pendiente y todavía no puede iniciar sesión.
 	_, err = a.DB.ExecContext(r.Context(), `
 		INSERT INTO USUARIOS_PENDIENTES
 			(NRO_CEDULA, NOMBRES, APELLIDOS, CODIGO_MATRICULA, EMAIL,
@@ -76,6 +79,7 @@ func (a *App) registrarUsuario(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// listarUsuarios devuelve las cuentas registradas a un usuario revisor.
 func (a *App) listarUsuarios(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.exigirRevisor(w, r); !ok {
 		return
@@ -92,6 +96,7 @@ func (a *App) listarUsuarios(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	users := make([]models.Usuario, 0)
 	for rows.Next() {
+		// El listado carga solo datos de perfil, nunca el valor de contraseña.
 		var user models.Usuario
 		if err := rows.Scan(&user.IDUsuario, &user.NroCedula, &user.Nombres,
 			&user.Apellidos, &user.CodigoMatricula, &user.Email,
@@ -108,6 +113,7 @@ func (a *App) listarUsuarios(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, users)
 }
 
+// crearUsuario permite a un revisor agregar una cuenta directamente.
 func (a *App) crearUsuario(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.exigirRevisor(w, r); !ok {
 		return
@@ -150,6 +156,7 @@ func (a *App) crearUsuario(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusCreated, user)
 }
 
+// modificarUsuario actualiza los datos, el rol o la contraseña de una cuenta.
 func (a *App) modificarUsuario(w http.ResponseWriter, r *http.Request) {
 	reviewer, ok := a.exigirRevisor(w, r)
 	if !ok {
@@ -194,6 +201,7 @@ func (a *App) modificarUsuario(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusConflict, "No podés quitarte tu propio permiso administrativo ni desactivar tu cuenta")
 		return
 	}
+	// No se puede dejar el sistema sin alguien que pueda revisar solicitudes.
 	if oldActive == 1 && esRevisor(oldRole) &&
 		(input.Activo != 1 || !esRevisor(user.RoleAcceso)) {
 		count, err := a.contarRevisoresActivos(r)
@@ -217,6 +225,7 @@ func (a *App) modificarUsuario(w http.ResponseWriter, r *http.Request) {
 		user.NroCedula, user.Nombres, user.Apellidos, user.CodigoMatricula,
 		user.Email, user.TelefonoCelular, user.RoleAcceso, user.Carrera, input.Activo, id,
 	}
+	// Si no se envía contraseña, se conserva la que ya tiene la cuenta.
 	if input.Contrasenha != "" {
 		query = `
 			UPDATE USUARIOS
@@ -250,6 +259,7 @@ func (a *App) modificarUsuario(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, user)
 }
 
+// eliminarUsuario borra una cuenta inactiva que no tenga historial asociado.
 func (a *App) eliminarUsuario(w http.ResponseWriter, r *http.Request) {
 	reviewer, ok := a.exigirRevisor(w, r)
 	if !ok {
@@ -284,6 +294,7 @@ func (a *App) eliminarUsuario(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusConflict, "El estado del usuario no es válido para eliminarlo")
 		return
 	}
+	// Se conserva el historial: solo se elimina una cuenta sin solicitudes ni supervisiones.
 	var references int
 	err = a.DB.QueryRowContext(r.Context(), `
 		SELECT
@@ -306,6 +317,7 @@ func (a *App) eliminarUsuario(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// listarUsuariosPendientes muestra las solicitudes de registro y sus revisiones.
 func (a *App) listarUsuariosPendientes(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.exigirRevisor(w, r); !ok {
 		return
@@ -328,6 +340,7 @@ func (a *App) listarUsuariosPendientes(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	pending := make([]models.UsuarioPendiente, 0)
 	for rows.Next() {
+		// Se devuelve quién revisó la solicitud, pero no se expone la contraseña registrada.
 		var item models.UsuarioPendiente
 		if err := rows.Scan(&item.ID, &item.NroCedula, &item.Nombres,
 			&item.Apellidos, &item.CodigoMatricula, &item.Email,
@@ -346,6 +359,7 @@ func (a *App) listarUsuariosPendientes(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, pending)
 }
 
+// cambiarEstadoSolicitudPendiente aprueba, rechaza o reabre un registro.
 func (a *App) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Request) {
 	reviewer, ok := a.exigirRevisor(w, r)
 	if !ok {
@@ -364,6 +378,8 @@ func (a *App) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Req
 		return
 	}
 	input.Estado = strings.ToUpper(strings.TrimSpace(input.Estado))
+	// Cada estado tiene reglas distintas: aprobar crea una cuenta, rechazar la archiva
+	// y volver a pendiente solo se permite para una solicitud rechazada.
 	switch input.Estado {
 	case "APROBADO":
 		if err := a.aprobarUsuarioPendiente(r, id, reviewer.IDUsuario); err != nil {
@@ -379,6 +395,7 @@ func (a *App) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Req
 			return
 		}
 	case "RECHAZADO":
+		// El WHERE limita el rechazo a solicitudes que todavía no fueron revisadas.
 		result, err := a.DB.ExecContext(r.Context(), `
 			UPDATE USUARIOS_PENDIENTES
 			SET ESTADO = 'RECHAZADO', FECHA_REVISION = ?, ID_USUARIO_REVISOR = ?
@@ -398,6 +415,7 @@ func (a *App) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Req
 			return
 		}
 	case "PENDIENTE":
+		// Antes de reabrir, se comprueba que esos datos sigan disponibles.
 		var user models.Usuario
 		err := a.DB.QueryRowContext(r.Context(), `
 			SELECT NRO_CEDULA, CODIGO_MATRICULA, EMAIL
@@ -462,11 +480,13 @@ func (a *App) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Req
 
 var errorUsuarioDuplicado = errors.New("el usuario ya existe")
 
+// aprobarUsuarioPendiente crea la cuenta y marca la solicitud como aprobada en una transacción.
 func (a *App) aprobarUsuarioPendiente(r *http.Request, id, reviewerID int) error {
 	tx, err := a.DB.BeginTx(r.Context(), nil)
 	if err != nil {
 		return err
 	}
+	// Si ocurre un error antes del commit, el rollback evita guardar solo una parte.
 	defer tx.Rollback()
 
 	var user models.Usuario
@@ -482,6 +502,8 @@ func (a *App) aprobarUsuarioPendiente(r *http.Request, id, reviewerID int) error
 	if err != nil {
 		return err
 	}
+	// La fila debe seguir pendiente para que una aprobación anterior no se repita.
+	// Se repite la búsqueda dentro de la transacción para evitar duplicados al aprobar.
 	var existing int
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT 1 FROM USUARIOS
@@ -505,6 +527,7 @@ func (a *App) aprobarUsuarioPendiente(r *http.Request, id, reviewerID int) error
 	if err != nil {
 		return err
 	}
+	// La cuenta nueva y el cambio de estado se confirman juntos al final.
 	result, err := tx.ExecContext(r.Context(), `
 		UPDATE USUARIOS_PENDIENTES
 		SET ESTADO = 'APROBADO', FECHA_REVISION = ?, ID_USUARIO_REVISOR = ?
@@ -523,6 +546,7 @@ func (a *App) aprobarUsuarioPendiente(r *http.Request, id, reviewerID int) error
 	return tx.Commit()
 }
 
+// exigirRevisor valida la sesión y comprueba que el usuario tenga un rol administrativo.
 func (a *App) exigirRevisor(w http.ResponseWriter, r *http.Request) (models.Usuario, bool) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
@@ -535,6 +559,7 @@ func (a *App) exigirRevisor(w http.ResponseWriter, r *http.Request) (models.Usua
 	return user, true
 }
 
+// contarRevisoresActivos cuenta las cuentas administrativas que siguen habilitadas.
 func (a *App) contarRevisoresActivos(r *http.Request) (int, error) {
 	var count int
 	err := a.DB.QueryRowContext(r.Context(), `
@@ -544,6 +569,7 @@ func (a *App) contarRevisoresActivos(r *http.Request) (int, error) {
 	return count, err
 }
 
+// verificarConflictoUsuario busca otro usuario con el mismo documento, matrícula o correo.
 func (a *App) verificarConflictoUsuario(r *http.Request, user models.Usuario, excludedID int) error {
 	query := `
 		SELECT 1 FROM USUARIOS
@@ -551,6 +577,7 @@ func (a *App) verificarConflictoUsuario(r *http.Request, user models.Usuario, ex
 	`
 	args := []interface{}{user.NroCedula, user.CodigoMatricula, user.Email}
 	if excludedID > 0 {
+		// Al editar, se ignora al propio usuario para no marcar sus datos como duplicados.
 		query += " AND ID_USUARIO <> ?"
 		args = append(args, excludedID)
 	}
@@ -565,6 +592,7 @@ func (a *App) verificarConflictoUsuario(r *http.Request, user models.Usuario, ex
 	return err
 }
 
+// leerDatosUsuario decodifica, normaliza y valida los datos recibidos para una cuenta.
 func leerDatosUsuario(w http.ResponseWriter, r *http.Request, requirePassword bool) (userInput, models.Usuario, error) {
 	var input userInput
 	if err := decodificarJSON(w, r, &input, 1<<20); err != nil {
@@ -579,8 +607,10 @@ func leerDatosUsuario(w http.ResponseWriter, r *http.Request, requirePassword bo
 	input.TelefonoCelular = strings.TrimSpace(input.TelefonoCelular)
 	input.RoleAcceso = strings.ToLower(strings.TrimSpace(input.RoleAcceso))
 	input.Carrera = strings.TrimSpace(input.Carrera)
+	// Se validan y normalizan los campos antes de armar el modelo que usa el resto del código.
 	nationalID, err := strconv.Atoi(input.NroCedula)
 	email, emailErr := mail.ParseAddress(input.Email)
+	// Estos son los únicos roles que se pueden asignar desde las rutas de gestión.
 	validRole := input.RoleAcceso == "estudiante" || input.RoleAcceso == "dir_academica" || input.RoleAcceso == "dir_carrera"
 	valid := err == nil && nationalID > 0 &&
 		input.Nombres != "" && len(input.Nombres) <= 120 &&
@@ -590,6 +620,7 @@ func leerDatosUsuario(w http.ResponseWriter, r *http.Request, requirePassword bo
 		len(input.TelefonoCelular) > 0 && len(input.TelefonoCelular) <= 18 &&
 		esCarreraPermitida(input.Carrera) && validRole
 	if requirePassword {
+		// Al crear una cuenta la contraseña es obligatoria; al editar puede dejarse vacía.
 		valid = valid && len(input.Contrasenha) >= 8 && len(input.Contrasenha) <= 128
 	} else {
 		valid = valid && (input.Contrasenha == "" || len(input.Contrasenha) >= 8 && len(input.Contrasenha) <= 128)
@@ -603,6 +634,7 @@ func leerDatosUsuario(w http.ResponseWriter, r *http.Request, requirePassword bo
 		return userInput{}, models.Usuario{}, errorDatosUsuarioInvalidos
 	}
 	input.NroCedula = strconv.Itoa(nationalID)
+	// El número de documento se guarda como entero en el modelo, pero llega como texto en JSON.
 	user := models.Usuario{
 		NroCedula:       nationalID,
 		Nombres:         input.Nombres,
@@ -616,6 +648,7 @@ func leerDatosUsuario(w http.ResponseWriter, r *http.Request, requirePassword bo
 	return input, user, nil
 }
 
+// esCarreraPermitida comprueba que la carrera esté entre las opciones habilitadas.
 func esCarreraPermitida(career string) bool {
 	switch career {
 	case "Ing. Informática", "Ing. Química", "Ing. Industrial":
@@ -627,6 +660,7 @@ func esCarreraPermitida(career string) bool {
 
 var errorDatosUsuarioInvalidos = errors.New("datos de usuario inválidos")
 
+// validarEstadoActivo acepta únicamente los valores usados para habilitar o desactivar una cuenta.
 func validarEstadoActivo(active int) error {
 	if active != 0 && active != 1 {
 		return errors.New("El estado activo debe ser 0 o 1")

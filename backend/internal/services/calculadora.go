@@ -1,9 +1,11 @@
 package services
 
-// CalcularCreditos aplica las reglas del Reglamento N° 33/2020
+// CalcularCreditos convierte las horas de una actividad en créditos CAE con sus topes.
 func CalcularCreditos(tipoActividad, organizador string, horas float64) float64 {
+	// El tipo de actividad determina qué regla se aplica a las horas informadas.
 	switch tipoActividad {
 	case "curso_taller":
+		// Cada 16 horas de curso o taller equivalen a un crédito, con máximo de 5.
 		creditos := horas / 16.0
 		if creditos > 5.0 {
 			return 5.0 // Cap máximo de 5 CAE
@@ -11,6 +13,7 @@ func CalcularCreditos(tipoActividad, organizador string, horas float64) float64 
 		return creditos
 
 	case "conferencia":
+		// Para conferencias, la cantidad de horas por crédito depende del organizador.
 		var tasa float64
 		switch organizador {
 		case "FCYT":
@@ -27,6 +30,7 @@ func CalcularCreditos(tipoActividad, organizador string, horas float64) float64 
 		return creditos
 
 	case "investigacion", "extension":
+		// Investigación y extensión usan una tasa común y un máximo de 4 créditos.
 		creditos := horas / 32.0
 		if creditos > 4.0 {
 			return 4.0 // Cap máximo de 4 CAE
