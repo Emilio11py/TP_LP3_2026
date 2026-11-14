@@ -33,6 +33,12 @@ app-root {
   text-decoration: none;
 }
 
+.brand-area {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
 .brand-light {
   color: #fff;
 }
@@ -252,6 +258,81 @@ app-root {
   transition: background 150ms, transform 150ms;
 }
 
+.secondary-button {
+  min-height: 47px;
+  padding: 0 14px;
+  border: 1px solid #d7e6f0;
+  border-radius: 8px;
+  color: #35566e;
+  background: #f1f5f9;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: #e4edf4;
+}
+
+.secondary-button:focus-visible,
+.primary-button:focus-visible,
+.text-button:focus-visible {
+  outline: 3px solid rgb(57 147 208 / 45%);
+  outline-offset: 2px;
+}
+
+.secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.refresh-button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid #d7e6f0;
+  color: #126eae;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.refresh-status {
+  margin: -12px 0 0;
+  color: #71869a;
+  font-size: 12px;
+}
+
+.refresh-icon-spinning {
+  display: inline-block;
+  animation: refresh-spin 900ms linear infinite;
+}
+
+@keyframes refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.icon-button {
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  color: #71869a;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  font-size: 21px;
+}
+
+.icon-button:hover {
+  color: #173d5e;
+  background: #f1f5f9;
+}
+
 .primary-button:hover:not(:disabled) {
   transform: translateY(-1px);
   background: #0d639d;
@@ -290,6 +371,10 @@ app-root {
   padding: 12px clamp(20px, 5vw, 72px);
   border-bottom: 1px solid #e6eef5;
   background: #fff;
+}
+
+body.modal-open {
+  overflow: hidden;
 }
 
 .main-nav {

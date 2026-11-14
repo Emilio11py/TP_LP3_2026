@@ -27,7 +27,7 @@ Abre <http://localhost:4200> en el navegador.
 
 ## Cómo funciona el backend
 
-El backend está hecho en Go y expone una API HTTP en el puerto `8080`. Al iniciarse, abre la base SQLite `backend/data/sistema_cae.db`, revisa las tablas que necesita y prepara la tabla de registros pendientes. La ruta de la base se interpreta desde la carpeta `backend`, que es donde se ejecuta el comando de inicio.
+El backend está hecho en Go y expone una API HTTP en el puerto `8080`. Al iniciarse, abre la base SQLite `backend/data/sistema_cae.db`, revisa las tablas que necesita y prepara la tabla de registros pendientes. La ruta se resuelve desde la carpeta del backend y se registra en forma absoluta. También se puede indicar otra ubicación mediante `DB_PATH`; debe apuntar a un archivo de base de datos existente para evitar crear accidentalmente una base vacía.
 
 El código se organiza de esta manera:
 
@@ -46,7 +46,9 @@ Las rutas reciben datos, normalmente en JSON, y responden en JSON. Si ocurre un 
 4. Construye el enrutador HTTP y comienza a escuchar en el puerto configurado.
 5. Si se detiene con Ctrl+C, intenta cerrar las conexiones de forma ordenada.
 
-La comprobación de esquema no crea ni modifica las tablas principales: sirve para detectar al inicio si la base no es compatible. La estructura de solicitudes pendientes sí se prepara automáticamente.
+La comprobación de esquema no crea ni modifica las tablas principales: sirve para detectar al inicio si la base no es compatible. El inicio también prepara las solicitudes de registro pendientes y agrega, si faltan, las columnas de cálculo al detalle de solicitudes CAE.
+
+Al abrir la base desde un visor SQLite, usa `backend\data\sistema_cae.db` (o la ruta absoluta que informa el log de inicio), no una ruta `data\sistema_cae.db` relativa a otra carpeta.
 
 ### Flujo de registro y solicitud CAE
 
@@ -58,7 +60,9 @@ La comprobación de esquema no crea ni modifica las tablas principales: sirve pa
 
 La API devuelve códigos HTTP según el resultado: `200` para consultas o cambios exitosos, `201` cuando crea un registro, `204` cuando la operación termina sin contenido, `400` si los datos no son válidos, `401` si falta o no sirve la sesión, `403` si el rol no tiene permiso, `404` si el recurso no está disponible para ese usuario y `409` si hay un conflicto, como un duplicado o una solicitud ya resuelta.
 
-La función `CalcularCreditos` contiene reglas para cursos, conferencias, investigación y extensión. Es una utilidad del backend; la creación actual de solicitudes guarda horas y actividad, pero no calcula ni persiste automáticamente los créditos.
+### Cálculo de créditos CAE
+
+Cada solicitud calcula los créditos según su ID de actividad y trunca el resultado hacia abajo a un decimal. Electivas y ayudantías reconocen las horas semanales; cursos y conferencias usan su tasa oficial por organizador; pasantías, investigación, extensión y compromiso social usan sus tasas específicas. Investigación tiene un máximo de 4 CAE por trabajo. El progreso suma únicamente solicitudes aprobadas, aplica el tope acumulado de cada actividad y trunca a entero el total final para compararlo con la meta de 20 CAE. Las solicitudes pendientes o en revisión se muestran aparte y no cuentan para cumplir la meta.
 
 ### Rutas principales
 
@@ -76,12 +80,17 @@ La función `CalcularCreditos` contiene reglas para cursos, conferencias, invest
 | `GET /api/usuarios/pendientes` | Lista solicitudes de registro para revisión. |
 | `PATCH /api/usuarios/pendientes/{id}/estado` | Aprueba, rechaza o reabre una solicitud de registro. |
 | `GET /api/actividades` | Lista las actividades habilitadas. |
-| `GET /api/solicitudes` | Lista solicitudes propias o todas, según el rol. |
-| `POST /api/solicitudes` | Crea una solicitud CAE de estudiante. |
+| `GET /api/actividades/reglas` | Devuelve las fórmulas, topes y campos requeridos de las actividades 1 a 8. |
+| `GET /api/estudiantes?buscar=texto` | Busca hasta 50 estudiantes activos por nombre, apellido, cédula o matrícula; requiere revisor. |
+| `GET /api/progreso` | Consulta el progreso CAE del estudiante autenticado; revisores pueden indicar `?id_usuario=`. |
+| `GET /api/solicitudes` | Lista solicitudes propias o todas, según el rol; incluye carrera y quién la cargó. |
+| `POST /api/solicitudes` | Crea una solicitud CAE con `carrera`; revisores también envían `id_usuario_solicitante` para cargarla a nombre de un estudiante activo. |
 | `GET /api/solicitudes/{id}` | Consulta el detalle de una solicitud accesible. |
 | `PATCH /api/solicitudes/{id}/decision` | Aprueba o rechaza una solicitud CAE; requiere revisor. |
 | `GET/POST /api/solicitudes/{id}/documentos` | Lista o adjunta documentos a una solicitud. |
 | `GET /api/documentos/{id}` | Descarga un documento asociado a una solicitud accesible. |
+
+El botón **Criterio CAE**, disponible para usuarios con sesión iniciada, muestra las reglas y topes publicados por la API. Para ver la resolución en PDF, copia el archivo en `frontend/public/docs/resolucion-33-reglamento-cae.pdf`; se abrirá en una pestaña nueva desde el botón **Abrir Resolución**.
 
 Las rutas protegidas reciben el token de sesión en el encabezado `Authorization: Bearer <token>`. Los estudiantes pueden crear y consultar sus propias solicitudes; los roles `dir_academica` y `dir_carrera` pueden revisarlas y administrar usuarios. Los registros públicos no obtienen acceso hasta que un revisor los aprueba.
 
@@ -92,6 +101,8 @@ Los documentos se guardan en la base de datos junto a sus datos de solicitud. El
 Angular realiza peticiones HTTP a `http://localhost:8080/api`. Por ejemplo, sus servicios de autenticación y usuarios llaman a las rutas de la API y envían o reciben datos JSON. El flujo típico es: la pantalla solicita una acción, un servicio Angular envía la petición, el backend valida el cuerpo y el token, consulta o modifica SQLite y devuelve el resultado; Angular usa la respuesta para actualizar la pantalla.
 
 Después de iniciar sesión, el frontend guarda el token recibido y lo envía en el encabezado `Authorization` para las rutas que requieren una sesión. Las sesiones viven en memoria del backend durante 12 horas; por eso, si se reinicia el backend, hay que iniciar sesión de nuevo. El backend permite por defecto el origen `http://localhost:4200`.
+
+Los encabezados de los paneles incluyen **Actualizar**, que vuelve a cargar sus datos; también se actualizan automáticamente cada 30 segundos mientras la pestaña está visible y al volver a ella. La sección actual y la pestaña del Panel del Estudiante se conservan al recargar la página. Las fechas se muestran como `DD-MM-AAAA`; si el backend se reinicia y la sesión deja de ser válida, el frontend pide iniciar sesión nuevamente.
 
 ## Configuración adicional
 

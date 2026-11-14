@@ -15,6 +15,17 @@ type Usuario struct {
 	Activo          int    `json:"activo"`
 }
 
+// EstudianteDisponible contiene los datos públicos usados para seleccionar destinatario.
+type EstudianteDisponible struct {
+	IDUsuario       int    `json:"id_usuario"`
+	Nombres         string `json:"nombres"`
+	Apellidos       string `json:"apellidos"`
+	NroCedula       int    `json:"nro_cedula"`
+	CodigoMatricula string `json:"codigo_matricula"`
+	Carrera         string `json:"carrera"`
+	Email           string `json:"email"`
+}
+
 // UsuarioPendiente guarda los datos y el estado de un registro en revisión.
 type UsuarioPendiente struct {
 	ID              int    `json:"id"`
@@ -47,12 +58,45 @@ type SolicitudCAE struct {
 	HoraSolicitud       string  `json:"hora_solicitud"`
 	IDActividad         int     `json:"id_actividad"`
 	IDUsuarioSolicita   int     `json:"id_usuario_solicita"`
-	EstadoSolicitud     string  `json:"estado_solicitud"` // 'PENDIENTE', 'APROBADO', 'RECHAZADO'
+	EstadoSolicitud     string  `json:"estado_solicitud"`
 	Observaciones       string  `json:"observaciones"`
 	ActividadNombre     string  `json:"actividad_nombre,omitempty"`
 	CargaHorariaMinutos int     `json:"carga_horaria_en_minutos,omitempty"`
-	CreditosCalculados  float64 `json:"creditos_calculados,omitempty"`
+	CreditosCalculados  float64 `json:"creditos_calculados"`
+	Organizador         string  `json:"organizador"`
+	Materia             string  `json:"materia"`
+	Semanas             int     `json:"semanas"`
+	HorasSemanales      float64 `json:"horas_semanales"`
+	Carrera             string  `json:"carrera"`
 	FechaActividad      string  `json:"fecha_actividad"`
+	FechaRevision       string  `json:"fecha_aprobacion_o_rechazo"`
+	RevisorNombre       string  `json:"revisor_nombre"`
+	RevisorRol          string  `json:"revisor_rol"`
+	CargadoPorNombre    string  `json:"cargado_por_nombre"`
+	CargadoPorRol       string  `json:"cargado_por_rol"`
 	SolicitanteNombre   string  `json:"solicitante_nombre"`
 	SolicitanteEmail    string  `json:"solicitante_email"`
+}
+
+// ProgresoCAE contiene el avance del estudiante y los créditos aún en revisión.
+type ProgresoCAE struct {
+	Meta                    int                 `json:"meta"`
+	TotalAprobado           int                 `json:"total_aprobado"`
+	TotalAprobadoSinTruncar float64             `json:"total_aprobado_sin_truncar"`
+	Faltan                  float64             `json:"faltan"`
+	Porcentaje              int                 `json:"porcentaje"`
+	PendientesEstimado      float64             `json:"pendientes_estimado"`
+	RechazadoEstimado       float64             `json:"rechazado_estimado"`
+	PorActividad            []ProgresoActividad `json:"por_actividad"`
+}
+
+// ProgresoActividad resume los créditos computables y pendientes por actividad.
+type ProgresoActividad struct {
+	IDActividad         int     `json:"id_actividad"`
+	Nombre              string  `json:"nombre"`
+	Aprobado            float64 `json:"aprobado"`
+	Tope                float64 `json:"tope"`
+	Computable          float64 `json:"computable"`
+	Pendiente           float64 `json:"pendiente"`
+	CantidadSolicitudes int     `json:"cantidad_solicitudes"`
 }

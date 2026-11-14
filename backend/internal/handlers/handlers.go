@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -56,6 +57,9 @@ func CrearEnrutador(db *sql.DB, allowedOrigin string) http.Handler {
 	mux.HandleFunc("GET /api/usuarios/pendientes", app.listarUsuariosPendientes)
 	mux.HandleFunc("PATCH /api/usuarios/pendientes/{id}/estado", app.cambiarEstadoSolicitudPendiente)
 	mux.HandleFunc("GET /api/actividades", app.listarActividades)
+	mux.HandleFunc("GET /api/actividades/reglas", app.listarReglasActividades)
+	mux.HandleFunc("GET /api/estudiantes", app.listarEstudiantes)
+	mux.HandleFunc("GET /api/progreso", app.obtenerProgreso)
 	mux.HandleFunc("GET /api/solicitudes", app.listarSolicitudes)
 	mux.HandleFunc("POST /api/solicitudes", app.crearSolicitud)
 	mux.HandleFunc("GET /api/solicitudes/{id}", app.obtenerSolicitud)
@@ -308,36 +312,142 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if !esEstudiante(user.RoleAcceso) {
-		escribirError(w, http.StatusForbidden, "Solo los estudiantes pueden crear solicitudes")
+	esEstudianteSolicitante := esEstudiante(user.RoleAcceso)
+	if !esEstudianteSolicitante && !esRevisor(user.RoleAcceso) {
+		escribirError(w, http.StatusForbidden, "No tiene permisos para crear solicitudes")
 		return
 	}
 	var input struct {
-		IDActividad         int    `json:"id_actividad"`
-		FechaActividad      string `json:"fecha_actividad"`
-		NombreActividad     string `json:"nombre_actividad"`
-		CargaHorariaMinutos int    `json:"carga_horaria_en_minutos"`
+		IDActividad          int             `json:"id_actividad"`
+		FechaActividad       string          `json:"fecha_actividad"`
+		NombreActividad      string          `json:"nombre_actividad"`
+		CargaHorariaMinutos  int             `json:"carga_horaria_en_minutos"`
+		Horas                float64         `json:"horas"`
+		Organizador          string          `json:"organizador"`
+		Materia              string          `json:"materia"`
+		Semanas              int             `json:"semanas"`
+		HorasSemanales       float64         `json:"horas_semanales"`
+		Carrera              string          `json:"carrera"`
+		IDUsuarioSolicitante json.RawMessage `json:"id_usuario_solicitante"`
 	}
 	if err := decodificarJSON(w, r, &input, 1<<20); err != nil {
 		escribirError(w, http.StatusBadRequest, "JSON inválido")
 		return
 	}
 	input.NombreActividad = strings.TrimSpace(input.NombreActividad)
-	if input.IDActividad <= 0 || input.NombreActividad == "" || len(input.NombreActividad) > 256 || input.CargaHorariaMinutos <= 0 {
-		escribirError(w, http.StatusBadRequest, "Actividad, nombre y carga horaria válida son obligatorios")
+	input.Materia = strings.TrimSpace(input.Materia)
+	input.Organizador = strings.ToUpper(strings.TrimSpace(input.Organizador))
+	input.Carrera = strings.TrimSpace(input.Carrera)
+	if input.Carrera != "Ing. Informática" && input.Carrera != "Ing. Química" && input.Carrera != "Ing. Industrial" {
+		escribirError(w, http.StatusBadRequest, "La carrera debe ser Ing. Informática, Ing. Química o Ing. Industrial")
+		return
+	}
+	idUsuarioSolicita := user.IDUsuario
+	if esEstudianteSolicitante {
+		if input.IDUsuarioSolicitante != nil {
+			escribirError(w, http.StatusForbidden, "Los estudiantes solo pueden crear solicitudes para sí mismos")
+			return
+		}
+	} else {
+		if len(input.IDUsuarioSolicitante) == 0 || string(input.IDUsuarioSolicitante) == "null" {
+			escribirError(w, http.StatusBadRequest, "El ID del estudiante destinatario es obligatorio")
+			return
+		}
+		var idDestinatario int
+		if err := json.Unmarshal(input.IDUsuarioSolicitante, &idDestinatario); err != nil || idDestinatario <= 0 {
+			escribirError(w, http.StatusBadRequest, "El ID del estudiante destinatario es inválido")
+			return
+		}
+		var role string
+		err := a.DB.QueryRowContext(r.Context(),
+			"SELECT ROLE_ACCESO FROM USUARIOS WHERE ID_USUARIO = ? AND ACTIVO = 1",
+			idDestinatario,
+		).Scan(&role)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && !esEstudiante(role)) {
+			escribirError(w, http.StatusBadRequest, "El usuario indicado no es un estudiante activo")
+			return
+		}
+		if err != nil {
+			escribirError(w, http.StatusInternalServerError, "No se pudo validar el estudiante destinatario")
+			return
+		}
+		idUsuarioSolicita = idDestinatario
+	}
+	if input.IDActividad < 1 || input.IDActividad > 8 {
+		escribirError(w, http.StatusBadRequest, "La actividad debe estar entre los ID 1 y 8")
+		return
+	}
+	if input.IDActividad == 1 || input.IDActividad == 4 {
+		if input.Materia == "" || len(input.Materia) > 120 || input.Semanas <= 0 ||
+			input.HorasSemanales <= 0 || math.IsNaN(input.HorasSemanales) || math.IsInf(input.HorasSemanales, 0) {
+			escribirError(w, http.StatusBadRequest, "Materia, semanas y horas semanales mayores a cero son obligatorias")
+			return
+		}
+		if input.NombreActividad == "" {
+			input.NombreActividad = input.Materia
+		}
+	} else if input.NombreActividad == "" || len(input.NombreActividad) > 256 {
+		escribirError(w, http.StatusBadRequest, "El nombre de la actividad es obligatorio y no puede superar 256 caracteres")
+		return
+	}
+	if input.IDActividad != 3 && input.Organizador != "" {
+		escribirError(w, http.StatusBadRequest, "El organizador solo corresponde a conferencias")
+		return
+	}
+	if input.IDActividad == 3 && input.Organizador != "FCYT" && input.Organizador != "UC_OTRAS" && input.Organizador != "EXTERNO" {
+		escribirError(w, http.StatusBadRequest, "El organizador de la conferencia es obligatorio (FCYT, UC_OTRAS o EXTERNO)")
 		return
 	}
 	if input.FechaActividad == "" {
 		// Si no se indicó una fecha, se usa la fecha de hoy.
 		input.FechaActividad = time.Now().Format("2006-01-02")
 	}
-	if _, err := time.Parse("2006-01-02", input.FechaActividad); err != nil {
+	fecha, err := time.Parse("2006-01-02", input.FechaActividad)
+	if err != nil {
 		escribirError(w, http.StatusBadRequest, "La fecha de actividad debe tener formato AAAA-MM-DD")
+		return
+	}
+	input.FechaActividad = fecha.Format("2006-01-02")
+
+	horas := input.Horas
+	if input.IDActividad == 1 || input.IDActividad == 4 {
+		horas = input.HorasSemanales
+	} else if horas <= 0 && input.CargaHorariaMinutos > 0 {
+		horas = float64(input.CargaHorariaMinutos) / 60
+	}
+	creditos, err := services.CalcularCreditos(input.IDActividad, services.DatosCalculo{
+		Horas:          horas,
+		Organizador:    input.Organizador,
+		Semanas:        input.Semanas,
+		HorasSemanales: input.HorasSemanales,
+	})
+	if err != nil {
+		escribirError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	cargaHoraria := input.CargaHorariaMinutos
+	if input.IDActividad == 1 || input.IDActividad == 4 {
+		minutos := float64(input.Semanas) * input.HorasSemanales * 60
+		if math.IsInf(minutos, 0) || minutos > float64(int(^uint(0)>>1)) {
+			escribirError(w, http.StatusBadRequest, "La carga horaria excede el máximo permitido")
+			return
+		}
+		cargaHoraria = int(math.Round(minutos))
+	} else if input.Horas > 0 || cargaHoraria <= 0 {
+		minutos := horas * 60
+		if math.IsInf(minutos, 0) || minutos > float64(int(^uint(0)>>1)) {
+			escribirError(w, http.StatusBadRequest, "La carga horaria excede el máximo permitido")
+			return
+		}
+		cargaHoraria = int(math.Round(minutos))
+	}
+	if cargaHoraria <= 0 {
+		escribirError(w, http.StatusBadRequest, "La carga horaria debe ser mayor a cero")
 		return
 	}
 
 	var active int
-	err := a.DB.QueryRowContext(r.Context(),
+	err = a.DB.QueryRowContext(r.Context(),
 		"SELECT ACTIVO FROM ACTIVIDADES WHERE ID_ACTIVIDAD = ?", input.IDActividad,
 	).Scan(&active)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && active != 1) {
@@ -356,11 +466,62 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusInternalServerError, "No se pudo iniciar la transacción")
 		return
 	}
+	rowsDuplicados, err := tx.QueryContext(r.Context(), `
+		SELECT COALESCE(NULLIF(trim(d.MATERIA), ''), d.ACTIVIDAD), d.FECHA_ACTIVIDAD
+		FROM SOLICITUDES_CAES s
+		JOIN DETALLE_SOLICITUDES_CAES d ON d.ID_SOLICITUD_CAE = s.ID_SOLICITUD_CAE
+		WHERE s.ID_USUARIO_SOLICITA = ? AND s.ID_ACTIVIDAD = ?
+		  AND UPPER(s.ESTADO_SOLICITUD) <> 'RECHAZADO'
+	`, idUsuarioSolicita, input.IDActividad)
+	if err != nil {
+		_ = tx.Rollback()
+		escribirError(w, http.StatusInternalServerError, "No se pudo comprobar si la solicitud está duplicada")
+		return
+	}
+	nombreParaDuplicado := input.NombreActividad
+	esActividadPorMateria := input.IDActividad == 1 || input.IDActividad == 4
+	if esActividadPorMateria {
+		nombreParaDuplicado = input.Materia
+	}
+	duplicada := false
+	for rowsDuplicados.Next() {
+		var nombreExistente, fechaExistente string
+		if err := rowsDuplicados.Scan(&nombreExistente, &fechaExistente); err != nil {
+			_ = rowsDuplicados.Close()
+			_ = tx.Rollback()
+			escribirError(w, http.StatusInternalServerError, "No se pudo leer una solicitud existente")
+			return
+		}
+		mismoNombre := strings.EqualFold(strings.TrimSpace(nombreExistente), nombreParaDuplicado)
+		mismaFecha := esActividadPorMateria ||
+			(len(fechaExistente) >= len(input.FechaActividad) &&
+				fechaExistente[:len(input.FechaActividad)] == input.FechaActividad)
+		if mismoNombre && mismaFecha {
+			duplicada = true
+			break
+		}
+	}
+	if err := rowsDuplicados.Err(); err != nil {
+		_ = rowsDuplicados.Close()
+		_ = tx.Rollback()
+		escribirError(w, http.StatusInternalServerError, "No se pudieron leer las solicitudes existentes")
+		return
+	}
+	if err := rowsDuplicados.Close(); err != nil {
+		_ = tx.Rollback()
+		escribirError(w, http.StatusInternalServerError, "No se pudo cerrar la consulta de solicitudes existentes")
+		return
+	}
+	if duplicada {
+		_ = tx.Rollback()
+		escribirError(w, http.StatusConflict, "Ya existe una solicitud no rechazada para esta actividad, nombre o materia y fecha")
+		return
+	}
 	result, err := tx.ExecContext(r.Context(), `
 		INSERT INTO SOLICITUDES_CAES
-			(FECHA_SOLICITUD, HORA_SOLICITUD, ID_ACTIVIDAD, ID_USUARIO_SOLICITA, ESTADO_SOLICITUD)
-		VALUES (?, ?, ?, ?, 'PENDIENTE')
-	`, now.Format("2006-01-02"), now.Format("15:04:05"), input.IDActividad, user.IDUsuario)
+			(FECHA_SOLICITUD, HORA_SOLICITUD, ID_ACTIVIDAD, ID_USUARIO_SOLICITA, ESTADO_SOLICITUD, ID_USUARIO_CARGA)
+		VALUES (?, ?, ?, ?, 'PENDIENTE', ?)
+	`, now.Format("2006-01-02"), now.Format("15:04:05"), input.IDActividad, idUsuarioSolicita, user.IDUsuario)
 	if err != nil {
 		_ = tx.Rollback()
 		escribirError(w, http.StatusInternalServerError, "No se pudo crear la solicitud")
@@ -374,9 +535,11 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 	}
 	_, err = tx.ExecContext(r.Context(), `
 		INSERT INTO DETALLE_SOLICITUDES_CAES
-			(ID_SOLICITUD_CAE, FECHA_ACTIVIDAD, ACTIVIDAD, CARGA_HORARIA_EN_MINUTOS)
-		VALUES (?, ?, ?, ?)
-	`, requestID, input.FechaActividad, input.NombreActividad, input.CargaHorariaMinutos)
+			(ID_SOLICITUD_CAE, FECHA_ACTIVIDAD, ACTIVIDAD, CARGA_HORARIA_EN_MINUTOS,
+			 CREDITOS_CALCULADOS, ORGANIZADOR, MATERIA, SEMANAS, HORAS_SEMANALES, CARRERA)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`, requestID, input.FechaActividad, input.NombreActividad, cargaHoraria, creditos,
+		input.Organizador, input.Materia, input.Semanas, input.HorasSemanales, input.Carrera)
 	if err != nil {
 		_ = tx.Rollback()
 		escribirError(w, http.StatusInternalServerError, "No se pudo guardar el detalle de la solicitud")
@@ -681,14 +844,26 @@ func (a *App) puedeAccederSolicitud(r *http.Request, user models.Usuario, reques
 
 // La consulta base reúne cabecera, detalle y datos de quien envió la solicitud.
 const requestSelect = `
-	SELECT s.ID_SOLICITUD_CAE, s.FECHA_SOLICITUD, s.HORA_SOLICITUD,
+	SELECT s.ID_SOLICITUD_CAE, substr(CAST(s.FECHA_SOLICITUD AS TEXT), 1, 10),
+	       substr(CAST(s.HORA_SOLICITUD AS TEXT), 1, 5),
 	       s.ID_ACTIVIDAD, s.ID_USUARIO_SOLICITA, s.ESTADO_SOLICITUD,
 	       IFNULL(s.OBSERVACIONES, ''), IFNULL(d.ACTIVIDAD, ''),
-	       IFNULL(d.CARGA_HORARIA_EN_MINUTOS, 0), IFNULL(d.FECHA_ACTIVIDAD, ''),
+	       IFNULL(d.CARGA_HORARIA_EN_MINUTOS, 0), IFNULL(d.CREDITOS_CALCULADOS, 0),
+	       IFNULL(d.ORGANIZADOR, ''), IFNULL(d.MATERIA, ''), IFNULL(d.SEMANAS, 0),
+	       IFNULL(d.HORAS_SEMANALES, 0), IFNULL(d.CARRERA, ''),
+	       IFNULL(substr(CAST(d.FECHA_ACTIVIDAD AS TEXT), 1, 10), ''),
+	       IFNULL(substr(CAST(s.FECHA_APROBACION_O_RECHAZO AS TEXT), 1, 10), ''),
+	       IFNULL(revisor.NOMBRES || ' ' || revisor.APELLIDOS, ''),
+	       IFNULL(revisor.ROLE_ACCESO, ''),
+	       COALESCE(cargador.NOMBRES || ' ' || cargador.APELLIDOS, u.NOMBRES || ' ' || u.APELLIDOS, ''),
+	       COALESCE(cargador.ROLE_ACCESO, u.ROLE_ACCESO, ''),
 	       u.NOMBRES || ' ' || u.APELLIDOS, u.EMAIL
 	FROM SOLICITUDES_CAES s
 	LEFT JOIN DETALLE_SOLICITUDES_CAES d ON d.ID_SOLICITUD_CAE = s.ID_SOLICITUD_CAE
 	JOIN USUARIOS u ON u.ID_USUARIO = s.ID_USUARIO_SOLICITA
+	LEFT JOIN USUARIOS revisor ON revisor.ID_USUARIO = s.ID_USUARIO_APRUEBA_O_RECHAZA
+	LEFT JOIN USUARIOS cargador
+	       ON cargador.ID_USUARIO = COALESCE(s.ID_USUARIO_CARGA, s.ID_USUARIO_SOLICITA)
 `
 
 // consultarSolicitudes ejecuta la consulta y convierte sus filas en solicitudes.
@@ -705,7 +880,11 @@ func (a *App) consultarSolicitudes(r *http.Request, query string, args ...interf
 			&item.IDSolicitudCAE, &item.FechaSolicitud, &item.HoraSolicitud,
 			&item.IDActividad, &item.IDUsuarioSolicita, &item.EstadoSolicitud,
 			&item.Observaciones, &item.ActividadNombre, &item.CargaHorariaMinutos,
-			&item.FechaActividad, &item.SolicitanteNombre, &item.SolicitanteEmail,
+			&item.CreditosCalculados, &item.Organizador, &item.Materia, &item.Semanas,
+			&item.HorasSemanales, &item.Carrera, &item.FechaActividad, &item.FechaRevision,
+			&item.RevisorNombre, &item.RevisorRol,
+			&item.CargadoPorNombre, &item.CargadoPorRol,
+			&item.SolicitanteNombre, &item.SolicitanteEmail,
 		); err != nil {
 			return nil, err
 		}

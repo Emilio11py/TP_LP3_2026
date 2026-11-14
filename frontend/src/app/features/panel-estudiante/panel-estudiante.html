@@ -1,0 +1,803 @@
+<section class="student-panel">
+  <div class="student-heading">
+    <div>
+      <p class="eyebrow">{{ esRevisor ? 'GESTIÓN DE SOLICITUDES' : 'ÁREA DEL ESTUDIANTE' }}</p>
+      <h1>Panel del Estudiante</h1>
+      <p>
+        {{
+          esRevisor
+            ? 'Carga solicitudes CAE en nombre de estudiantes activos.'
+            : 'Consulta tu avance y administra tus solicitudes CAE.'
+        }}
+      </p>
+    </div>
+    <div class="panel-heading-actions">
+      @if (esRevisor) {
+        <button
+          #botonNuevaSolicitud
+          class="primary-button compact-button"
+          type="button"
+          (click)="abrirNuevaSolicitud()"
+        >
+          Crear solicitud para:
+        </button>
+      } @else if (puedeAcceder && pestana === 'solicitudes') {
+        <button
+          #botonNuevaSolicitud
+          class="primary-button compact-button"
+          type="button"
+          (click)="abrirNuevaSolicitud()"
+        >
+          Nueva solicitud
+        </button>
+      }
+      @if (puedeAcceder) {
+        <button
+          class="secondary-button refresh-button"
+          type="button"
+          [disabled]="servicioActualizacion.actualizando()"
+          (click)="actualizarTodo()"
+        >
+          <span [class.refresh-icon-spinning]="servicioActualizacion.actualizando()" aria-hidden="true">⟳</span>
+          {{ servicioActualizacion.actualizando() ? 'Actualizando…' : 'Actualizar' }}
+        </button>
+      }
+    </div>
+  </div>
+  @if (servicioActualizacion.actualizado()) {
+    <p class="refresh-status" role="status">Actualizado hace un momento</p>
+  }
+
+  @if (!puedeAcceder) {
+    <section class="panel" role="alert">
+      <p class="form-message error-message">
+        El panel del estudiante está disponible únicamente para cuentas de estudiante.
+      </p>
+    </section>
+  } @else if (esRevisor) {
+    @if (mensajeExito) {
+      <p class="form-message success-message" role="status">{{ mensajeExito }}</p>
+    }
+    <section class="panel reviewer-intro">
+      <p class="eyebrow">SOLICITUDES DE ESTUDIANTES</p>
+      <h2>Crear una solicitud a nombre de un alumno</h2>
+      <p>Selecciona un estudiante activo para consultar su avance y cargar una actividad.</p>
+    </section>
+  } @else {
+    @if (mensajeExito) {
+      <p class="form-message success-message" role="status">{{ mensajeExito }}</p>
+    }
+
+    <nav
+      class="main-nav student-tabs"
+      role="tablist"
+      aria-label="Secciones del panel del estudiante"
+    >
+      <button
+        id="progreso-tab"
+        type="button"
+        role="tab"
+        aria-controls="progreso-panel"
+        [attr.aria-selected]="pestana === 'progreso'"
+        [class.active]="pestana === 'progreso'"
+        (click)="seleccionarPestana('progreso')"
+      >
+        Mi Progreso
+      </button>
+      <button
+        id="solicitudes-tab"
+        type="button"
+        role="tab"
+        aria-controls="solicitudes-panel"
+        [attr.aria-selected]="pestana === 'solicitudes'"
+        [class.active]="pestana === 'solicitudes'"
+        (click)="seleccionarPestana('solicitudes')"
+      >
+        Solicitudes
+      </button>
+    </nav>
+  }
+  @if (puedeAcceder && !esRevisor && pestana === 'progreso') {
+    <section
+      id="progreso-panel"
+      class="student-content"
+      role="tabpanel"
+      aria-labelledby="progreso-tab"
+    >
+      @if (cargandoProgreso) {
+        <p class="loading-message" role="status">Cargando tu progreso...</p>
+      } @else if (errorProgreso) {
+        <section class="panel">
+          <p class="form-message error-message" role="alert">{{ errorProgreso }}</p>
+        </section>
+      } @else if (progreso) {
+        <section class="panel progress-summary">
+          <p class="eyebrow">RESUMEN GENERAL</p>
+          <h2>{{ progreso.total_aprobado }} / {{ progreso.meta }} CAE</h2>
+          <div class="summary-progress-copy">
+            @if (progreso.total_aprobado >= progreso.meta) {
+              <p class="requirement-met" role="status">Requisito de 20 CAE cumplido</p>
+            } @else if (puedeAcceder && !esRevisor) {
+              <p>Te faltan {{ progreso.faltan }} CAE para completar el requisito</p>
+            }
+            <strong>{{ porcentajeProgreso }}%</strong>
+          </div>
+          <div
+            class="progress-track"
+            role="progressbar"
+            aria-label="Progreso de créditos aprobados"
+            [attr.aria-valuenow]="porcentajeProgreso"
+            aria-valuemin="0"
+            aria-valuemax="100"
+          >
+            <span [style.width.%]="porcentajeProgreso"></span>
+          </div>
+          <p class="summary-status">
+            <span class="pending-text">Pendientes: {{ pendienteEntero() }} CAE</span>
+            <span aria-hidden="true">·</span>
+            <span class="approved-text">Aceptados: {{ aceptadoEntero() }} CAE</span>
+            <span aria-hidden="true">·</span>
+            <span class="rejected-text">Rechazados: {{ rechazadoEntero() }} CAE</span>
+          </p>
+        </section>
+
+        <section class="panel" aria-labelledby="credits-title">
+          <p class="eyebrow">AVANCE POR CATEGORÍA</p>
+          <h2 id="credits-title">Créditos por actividad</h2>
+          <div class="activity-grid">
+            @for (regla of reglas; track regla.id_actividad) {
+              @let actividad = obtenerActividad(regla.id_actividad);
+              <article class="activity-credit">
+                <h3>{{ regla.nombre }}</h3>
+                <strong
+                  >{{ formatearCAE(actividad.computable) }} /
+                  {{ formatearCAE(regla.tope_acumulado) }} CAE</strong
+                >
+                <span class="activity-percentage">{{ porcentajeActividad(regla.id_actividad) }}%</span>
+                <div
+                  class="mini-progress"
+                  role="progressbar"
+                  [attr.aria-label]="'Progreso de ' + regla.nombre"
+                  [attr.aria-valuenow]="porcentajeActividad(regla.id_actividad)"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                >
+                  <span [style.width.%]="porcentajeActividad(regla.id_actividad)"></span>
+                </div>
+                @if (actividad.pendiente > 0) {
+                  <span class="activity-pending">
+                    Pendiente: {{ formatearCAE(actividad.pendiente) }} CAE
+                  </span>
+                }
+              </article>
+            }
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="history-title">
+          <p class="eyebrow">SOLICITUDES APROBADAS</p>
+          <h2 id="history-title">Historial de créditos</h2>
+          @if (cargandoSolicitudes) {
+            <p class="loading-message" role="status">Cargando historial...</p>
+          } @else if (errorSolicitudes) {
+            <p class="form-message error-message" role="alert">{{ errorSolicitudes }}</p>
+          } @else if (historialAprobado.length === 0) {
+            <p class="empty-message">
+              Todavía no tienes solicitudes aprobadas. Cuando una sea aprobada, aparecerá aquí.
+            </p>
+          } @else {
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fecha de aprobación</th>
+                    <th>Actividad</th>
+                    <th>Nombre o materia</th>
+                    <th>Horas</th>
+                    <th>CAE reconocidos</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (solicitud of historialAprobado; track solicitud.id_solicitud_cae) {
+                    <tr>
+                      <td>{{ solicitud.fecha_aprobacion_o_rechazo | fechaPy }}</td>
+                      <td>
+                        {{
+                          obtenerActividad(solicitud.id_actividad).nombre ||
+                            solicitud.actividad_nombre
+                        }}
+                      </td>
+                      <td>{{ solicitud.materia || solicitud.actividad_nombre }}</td>
+                      <td>{{ formatearCAE(horasSolicitud(solicitud)) }}</td>
+                      <td>{{ formatearCAE(creditosReconocidos(solicitud)) }}</td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th colspan="4">Total reconocido</th>
+                    <th>{{ formatearCAE(totalHistorial()) }} CAE</th>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          }
+        </section>
+      }
+    </section>
+  } @else if (puedeAcceder && !esRevisor && pestana === 'solicitudes') {
+    <section
+      id="solicitudes-panel"
+      class="student-content"
+      role="tabpanel"
+      aria-labelledby="solicitudes-tab"
+    >
+      <section class="panel request-list-panel" aria-labelledby="requests-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SEGUIMIENTO</p>
+            <h2 id="requests-title">Estado de mis solicitudes</h2>
+          </div>
+          <label class="filter-label" for="estado-filtro">
+            Filtrar por estado
+            <select class="filter-select" id="estado-filtro" name="filtroEstado" [(ngModel)]="filtro">
+              <option value="TODAS">Todas</option>
+              <option value="PENDIENTE">Pendientes</option>
+              <option value="APROBADO">Aprobadas</option>
+              <option value="RECHAZADO">Rechazadas</option>
+            </select>
+          </label>
+        </div>
+        @if (cargandoSolicitudes) {
+          <p class="loading-message" role="status">Cargando solicitudes...</p>
+        } @else if (errorSolicitudes) {
+          <p class="form-message error-message" role="alert">{{ errorSolicitudes }}</p>
+        } @else if (solicitudesFiltradas.length === 0) {
+          <p class="empty-message">No hay solicitudes para mostrar con este filtro.</p>
+        } @else {
+          <p class="form-message">
+            Selecciona una fila para consultar el detalle y los documentos.
+          </p>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha de solicitud</th>
+                  <th>Actividad</th>
+                  <th>Nombre o materia</th>
+                  <th>Carrera</th>
+                  <th>Horas</th>
+                  <th>CAE estimados</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (solicitud of solicitudesFiltradas; track solicitud.id_solicitud_cae) {
+                  <tr
+                    class="selectable-row"
+                    tabindex="0"
+                    role="button"
+                    [attr.aria-label]="
+                      'Ver detalle de ' + (solicitud.materia || solicitud.actividad_nombre)
+                    "
+                    (click)="abrirDetalle(solicitud)"
+                    (keydown.enter)="abrirDetalle(solicitud)"
+                    (keydown.space)="abrirDetalle(solicitud); $event.preventDefault()"
+                  >
+                    <td>{{ solicitud.fecha_solicitud | fechaPy }}</td>
+                    <td>
+                      {{
+                        obtenerActividad(solicitud.id_actividad).nombre ||
+                          solicitud.actividad_nombre
+                      }}
+                    </td>
+                    <td>{{ solicitud.materia || solicitud.actividad_nombre }}</td>
+                    <td>{{ solicitud.carrera || '—' }}</td>
+                    <td>{{ formatearCAE(horasSolicitud(solicitud)) }}</td>
+                    <td>{{ formatearCAE(solicitud.creditos_calculados) }}</td>
+                    <td>
+                      <span [class]="'status-chip ' + estadoVisible(solicitud.estado_solicitud)">{{
+                        nombreEstado(solicitud.estado_solicitud)
+                      }}</span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </section>
+
+      @if (solicitudDetalle) {
+        <section class="panel request-detail" aria-labelledby="detail-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">DETALLE DE SOLICITUD</p>
+              <h2 id="detail-title">
+                {{ solicitudDetalle.materia || solicitudDetalle.actividad_nombre }}
+              </h2>
+            </div>
+            <button class="secondary-button small-button" type="button" (click)="cerrarDetalle()">
+              Cerrar detalle
+            </button>
+          </div>
+          @if (cargandoDetalle) {
+            <p class="loading-message" role="status">Cargando detalle y documentos...</p>
+          } @else if (errorDetalle) {
+            <p class="form-message error-message" role="alert">{{ errorDetalle }}</p>
+          } @else {
+            <dl class="detail-grid">
+              <div>
+                <dt>Actividad</dt>
+                <dd>{{ obtenerActividad(solicitudDetalle.id_actividad).nombre }}</dd>
+              </div>
+              <div>
+                <dt>Estado</dt>
+                <dd>
+                  <span
+                    [class]="'status-chip ' + estadoVisible(solicitudDetalle.estado_solicitud)"
+                    >{{ nombreEstado(solicitudDetalle.estado_solicitud) }}</span
+                  >
+                </dd>
+              </div>
+              <div>
+                <dt>Fecha de actividad</dt>
+                <dd>{{ solicitudDetalle.fecha_actividad | fechaPy }}</dd>
+              </div>
+              <div>
+                <dt>Horas</dt>
+                <dd>{{ formatearCAE(horasSolicitud(solicitudDetalle)) }}</dd>
+              </div>
+              <div>
+                <dt>CAE estimados</dt>
+                <dd>{{ formatearCAE(solicitudDetalle.creditos_calculados) }}</dd>
+              </div>
+              <div>
+                <dt>Carrera</dt>
+                <dd>{{ solicitudDetalle.carrera || '—' }}</dd>
+              </div>
+              @if (solicitudDetalle.cargado_por_nombre) {
+                <div>
+                  <dt>Cargada por</dt>
+                  <dd>
+                    {{ solicitudDetalle.cargado_por_nombre }} –
+                    {{ nombreRol(solicitudDetalle.cargado_por_rol) }}
+                  </dd>
+                </div>
+              }
+              @if (solicitudDetalle.materia) {
+                <div>
+                  <dt>Materia</dt>
+                  <dd>{{ solicitudDetalle.materia }}</dd>
+                </div>
+                <div>
+                  <dt>Semanas</dt>
+                  <dd>{{ solicitudDetalle.semanas }}</dd>
+                </div>
+                <div>
+                  <dt>Horas semanales</dt>
+                  <dd>{{ formatearCAE(solicitudDetalle.horas_semanales) }}</dd>
+                </div>
+              }
+              @if (solicitudDetalle.organizador) {
+                <div>
+                  <dt>Organizador</dt>
+                  <dd>{{ solicitudDetalle.organizador }}</dd>
+                </div>
+              }
+              @if (solicitudDetalle.observaciones) {
+                <div class="detail-wide">
+                  <dt>Observación de la Dirección</dt>
+                  <dd>{{ solicitudDetalle.observaciones }}</dd>
+                </div>
+              }
+              @if (solicitudDetalle.revisor_nombre) {
+                <div>
+                  <dt>Revisada por</dt>
+                  <dd>
+                    {{ solicitudDetalle.revisor_nombre }} –
+                    {{ nombreRol(solicitudDetalle.revisor_rol) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Fecha de revisión</dt>
+                  <dd>{{ solicitudDetalle.fecha_aprobacion_o_rechazo | fechaPy }}</dd>
+                </div>
+              }
+            </dl>
+            <div class="document-list">
+              <h3>Documentos adjuntos</h3>
+              @if (documentos.length === 0) {
+                <p>No hay documentos adjuntos.</p>
+              } @else {
+                <ul>
+                  @for (documento of documentos; track documento.id_documento) {
+                    <li>
+                      <span
+                        >{{ documento.tipo_documento
+                        }}{{ documento.observaciones ? ' — ' + documento.observaciones : '' }}</span
+                      >
+                      <button
+                        class="secondary-button small-button"
+                        type="button"
+                        [disabled]="descargandoDocumento === documento.id_documento"
+                        (click)="descargarDocumento(documento)"
+                      >
+                        {{
+                          descargandoDocumento === documento.id_documento
+                            ? 'Descargando...'
+                            : 'Descargar'
+                        }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              }
+            </div>
+          }
+        </section>
+      }
+    </section>
+  }
+
+  @if (puedeAcceder && modalAbierto) {
+    <div class="modal-backdrop" (click)="cerrarModal()">
+      <section
+        #modal
+        class="modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="request-modal-title"
+        tabindex="-1"
+        (keydown)="gestionarTecladoModal($event)"
+        (click)="$event.stopPropagation()"
+      >
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">NUEVA SOLICITUD</p>
+            <h2 id="request-modal-title">
+              {{
+                esRevisor && pasoModal === 'estudiantes'
+                  ? 'Seleccionar estudiante'
+                  : actividadSeleccionada
+                    ? actividadSeleccionada.nombre
+                    : 'Actividades donde aún puedes sumar créditos'
+              }}
+            </h2>
+          </div>
+          <button
+            class="text-button"
+            type="button"
+            aria-label="Cerrar formulario"
+            (click)="cerrarModal()"
+          >
+            Cerrar
+          </button>
+        </div>
+
+        @if (confirmarDescarte) {
+          <div class="discard-confirmation" role="alert">
+            <p>¿Descartar la solicitud?</p>
+            <div class="form-actions">
+              <button
+                class="primary-button compact-button"
+                type="button"
+                (click)="descartarSolicitudAdministrativa()"
+              >
+                Descartar
+              </button>
+              <button
+                class="secondary-button"
+                type="button"
+                (click)="mantenerSolicitudAdministrativa()"
+              >
+                Continuar solicitud
+              </button>
+            </div>
+          </div>
+        } @else if (esRevisor && pasoModal === 'estudiantes') {
+          <label class="student-search" for="buscar-estudiante">
+            <span aria-hidden="true">🔍</span>
+            <input
+              id="buscar-estudiante"
+              name="buscarEstudiante"
+              type="search"
+              placeholder="Buscar por nombre, cédula o matrícula"
+              [ngModel]="busquedaEstudiante"
+              (ngModelChange)="buscarEstudiantes($event)"
+            />
+          </label>
+          @if (buscandoEstudiantes) {
+            <p class="loading-message" role="status">Buscando estudiantes...</p>
+          } @else if (errorEstudiantes) {
+            <p class="form-message error-message" role="alert">{{ errorEstudiantes }}</p>
+          } @else if (estudiantes.length === 0) {
+            <p class="empty-message">No se encontraron estudiantes activos.</p>
+          } @else {
+            <ul class="student-results">
+              @for (estudiante of estudiantes; track estudiante.id_usuario) {
+                <li>
+                  <div>
+                    <strong>{{ nombreEstudiante(estudiante) }}</strong>
+                    <span>Cédula: {{ estudiante.nro_cedula }} · Matrícula: {{ estudiante.codigo_matricula }}</span>
+                    <span>{{ estudiante.carrera }} · {{ estudiante.email }}</span>
+                  </div>
+                  <button
+                    class="primary-button compact-button small-button"
+                    type="button"
+                    (click)="seleccionarEstudiante(estudiante)"
+                  >
+                    Seleccionar
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          <div class="form-actions modal-actions">
+            <button class="secondary-button" type="button" (click)="cerrarModal()">Cancelar</button>
+          </div>
+        } @else if (cargandoProgreso && (esRevisor || pasoModal === 'actividades')) {
+          <p class="loading-message" role="status">Cargando el progreso del estudiante...</p>
+        } @else if (errorProgreso && (esRevisor || pasoModal === 'actividades')) {
+          <p class="form-message error-message" role="alert">{{ errorProgreso }}</p>
+          <button
+            class="secondary-button"
+            type="button"
+            (click)="esRevisor && estudianteSeleccionado ? seleccionarEstudiante(estudianteSeleccionado) : cargarProgreso()"
+          >
+            Reintentar
+          </button>
+        } @else if (cargandoReglas) {
+          <p class="loading-message" role="status">Cargando reglas de actividades...</p>
+        } @else if (errorReglas) {
+          <p class="form-message error-message" role="alert">{{ errorReglas }}</p>
+        } @else if (!actividadSeleccionada) {
+          @if (esRevisor && estudianteSeleccionado && progresoEstudiante) {
+            <div class="selected-student">
+              <div>
+                <strong>{{ nombreEstudiante(estudianteSeleccionado) }}</strong>
+                <span>Cédula: {{ estudianteSeleccionado.nro_cedula }} · {{ estudianteSeleccionado.carrera }}</span>
+                <span>Tiene {{ progresoEstudiante.total_aprobado }} CAE · Le faltan {{ progresoEstudiante.faltan }} CAE</span>
+              </div>
+              <button class="secondary-button small-button" type="button" (click)="cambiarEstudiante()">
+                ← Cambiar alumno
+              </button>
+            </div>
+          }
+          <ul class="activity-request-list">
+            @for (regla of reglas; track regla.id_actividad) {
+              <li>
+                <strong>{{ regla.nombre }}</strong>
+                <span class="activity-request-credit">
+                  {{ formatearCAE(computableActividad(regla.id_actividad)) }} /
+                  {{ formatearCAE(regla.tope_acumulado) }} CAE
+                </span>
+                @if (disponible(regla.id_actividad)) {
+                  <button
+                    class="primary-button compact-button small-button"
+                    type="button"
+                    (click)="elegirActividad(regla.id_actividad)"
+                  >
+                    Solicitar
+                  </button>
+                } @else {
+                  <span class="complete-label">Completo</span>
+                }
+              </li>
+            }
+          </ul>
+          <div class="form-actions modal-actions">
+            @if (esRevisor) {
+              <button class="secondary-button" type="button" (click)="cancelarSolicitudAdministrativa()">
+                Cancelar
+              </button>
+            } @else {
+              <button class="secondary-button" type="button" (click)="cerrarModal()">Cerrar</button>
+            }
+          </div>
+        } @else {
+          <form class="auth-form" (ngSubmit)="crearSolicitud()">
+            @if (
+              actividadSeleccionada.id_actividad === 1 || actividadSeleccionada.id_actividad === 4
+            ) {
+              <label for="materia-solicitud"
+                >Materia
+                <input
+                  id="materia-solicitud"
+                  name="materia"
+                  type="text"
+                  maxlength="120"
+                  [(ngModel)]="datosFormulario.materia"
+                  required
+                />
+              </label>
+              <label for="semanas-solicitud"
+                >Cantidad de semanas
+                <input
+                  id="semanas-solicitud"
+                  name="semanas"
+                  type="number"
+                  min="1"
+                  step="1"
+                  [(ngModel)]="datosFormulario.semanas"
+                  required
+                />
+              </label>
+              <label for="horas-semanales"
+                >Horas semanales
+                <input
+                  id="horas-semanales"
+                  name="horasSemanales"
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  [(ngModel)]="datosFormulario.horasSemanales"
+                  required
+                />
+              </label>
+            } @else {
+              <label for="nombre-solicitud"
+                >{{
+                  actividadSeleccionada.id_actividad === 6
+                    ? 'Título del trabajo'
+                    : 'Nombre de la actividad'
+                }}
+                <input
+                  id="nombre-solicitud"
+                  name="nombre"
+                  type="text"
+                  maxlength="256"
+                  [(ngModel)]="datosFormulario.nombre"
+                  required
+                />
+              </label>
+              <label for="fecha-solicitud"
+                >Fecha de actividad
+                <input
+                  id="fecha-solicitud"
+                  name="fecha"
+                  type="date"
+                  [max]="fechaMaxima"
+                  [(ngModel)]="datosFormulario.fecha"
+                  required
+                />
+              </label>
+              <label for="horas-solicitud"
+                >Horas
+                <input
+                  id="horas-solicitud"
+                  name="horas"
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  [(ngModel)]="datosFormulario.horas"
+                  required
+                />
+              </label>
+              @if (actividadSeleccionada.id_actividad === 3) {
+                <label for="organizador-solicitud"
+                  >Organizador
+                  <select
+                    id="organizador-solicitud"
+                    name="organizador"
+                    [(ngModel)]="datosFormulario.organizador"
+                    required
+                  >
+                    <option value="" disabled>Selecciona una opción</option>
+                    <option value="FCYT">FCYT</option>
+                    <option value="UC_OTRAS">Otra facultad de la UC</option>
+                    <option value="EXTERNO">Externo</option>
+                  </select>
+                </label>
+              }
+            }
+
+            <label for="carrera-solicitud"
+              >Carrera
+              <select
+                id="carrera-solicitud"
+                name="carrera"
+                [(ngModel)]="datosFormulario.carrera"
+                required
+              >
+                <option value="" disabled>Selecciona la carrera</option>
+                <option value="Ing. Informática">Ing. Informática</option>
+                <option value="Ing. Química">Ing. Química</option>
+                <option value="Ing. Industrial">Ing. Industrial</option>
+              </select>
+            </label>
+
+            @if (vistaPrevia.valida || vistaPrevia.formula) {
+              <div class="preview-box" aria-live="polite">
+                <strong>Vista previa: {{ formatearCAE(vistaPrevia.estimado) }} CAE</strong>
+                <p>{{ vistaPrevia.formula }}</p>
+                @if (vistaPrevia.valida && vistaPrevia.computable < vistaPrevia.estimado) {
+                  <p>
+                    Por el tope de esta actividad, podrás computar
+                    {{ formatearCAE(vistaPrevia.computable) }} CAE.
+                  </p>
+                }
+              </div>
+            }
+
+            <fieldset class="file-fields" aria-label="Comprobante opcional">
+              <p class="file-section-label">Comprobante (opcional)</p>
+              <div class="file-picker">
+                <input
+                  #entradaArchivo
+                  id="documento-solicitud"
+                  name="documento"
+                  type="file"
+                  class="visually-hidden"
+                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                  (change)="seleccionarArchivo($event)"
+                />
+                <label class="secondary-button file-picker-button" for="documento-solicitud">
+                  Seleccionar archivo
+                </label>
+                <span class="file-name">{{ archivo?.name || 'Ningún archivo seleccionado' }}</span>
+                @if (archivo) {
+                  <button class="secondary-button small-button" type="button" (click)="quitarArchivo()">
+                    Quitar
+                  </button>
+                }
+              </div>
+              <p class="file-help">PDF, JPG o PNG. Tamaño máximo: 5 MB.</p>
+              <label for="tipo-documento"
+                >Tipo de documento
+                <input
+                  id="tipo-documento"
+                  name="tipoDocumento"
+                  type="text"
+                  maxlength="32"
+                  [(ngModel)]="datosFormulario.tipoDocumento"
+                />
+              </label>
+              <label for="observaciones-documento"
+                >Observaciones
+                <input
+                  id="observaciones-documento"
+                  name="observacionesDocumento"
+                  type="text"
+                  maxlength="180"
+                  [(ngModel)]="datosFormulario.observaciones"
+                />
+              </label>
+            </fieldset>
+
+            @if (errorFormulario) {
+              <p class="form-message error-message" role="alert">{{ errorFormulario }}</p>
+            }
+            <div class="form-actions">
+              <button
+                class="primary-button compact-button"
+                type="submit"
+                [disabled]="cargandoCreacion"
+              >
+                {{ cargandoCreacion ? 'Guardando...' : 'Enviar' }}
+              </button>
+              <button
+                class="secondary-button"
+                type="button"
+                [disabled]="cargandoCreacion"
+                (click)="volverAActividades()"
+              >
+                ← Volver
+              </button>
+              @if (esRevisor) {
+                <button
+                  class="secondary-button"
+                  type="button"
+                  [disabled]="cargandoCreacion"
+                  (click)="cancelarSolicitudAdministrativa()"
+                >
+                  Cancelar
+                </button>
+              }
+            </div>
+          </form>
+        }
+      </section>
+    </div>
+  }
+</section>

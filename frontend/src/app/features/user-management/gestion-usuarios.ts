@@ -1,20 +1,23 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { DatePipe } from '@angular/common';
 import { ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { EMPTY, TimeoutError, catchError, exhaustMap, finalize, interval, startWith, timeout } from 'rxjs';
+import { TimeoutError, finalize, timeout } from 'rxjs';
+import { ActualizacionService } from '../../core/actualizacion.service';
 import { DatosUsuario, Usuario, UsuarioPendiente } from '../../models/usuario';
+import { FechaPyPipe } from '../../shared/fecha-py.pipe';
+import { nombreRol as traducirRol } from '../../shared/rol';
 import { UsuariosService } from './usuarios.service';
 
 @Component({
-  imports: [DatePipe, FormsModule],
+  imports: [FechaPyPipe, FormsModule],
   selector: 'app-gestion-usuarios',
   styleUrl: './gestion-usuarios.css',
   templateUrl: './gestion-usuarios.html',
 })
 export class GestionUsuarios implements OnInit {
   private readonly usuariosService = inject(UsuariosService);
+  private readonly actualizacion = inject(ActualizacionService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -32,57 +35,89 @@ export class GestionUsuarios implements OnInit {
   protected cargandoUsuarios = false;
   protected cargandoSolicitudes = false;
   protected mensaje = '';
+  protected errorUsuarios = '';
+  protected errorSolicitudes = '';
   protected tipoMensaje: 'error' | 'success' = 'success';
   private originalEdicion = '';
 
   ngOnInit(): void {
     this.cargarUsuarios();
-    interval(15000).pipe(
-      startWith(0),
-      exhaustMap(() => this.usuariosService.contarPendientes().pipe(
-        timeout({ first: 10000 }),
-        catchError((error: { error?: { error?: string } }) => {
-          this.mostrarError(this.mensajeDeError(error, 'No se pudo actualizar la cantidad de solicitudes pendientes.'));
-          this.changeDetector.markForCheck();
-          return EMPTY;
-        }),
-      )),
-      takeUntilDestroyed(this.destroyRef),
-    ).subscribe((cantidad) => {
-      this.cantidadPendiente = cantidad;
-      this.changeDetector.markForCheck();
-    });
+    this.cargarPendientes(false);
+    this.actualizacion.actualizar$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((silenciosa) => {
+        const finalizar = this.actualizacion.registrarCarga();
+        let pendientes = 2;
+        const completar = (): void => {
+          pendientes--;
+          if (pendientes === 0) {
+            finalizar();
+          }
+        };
+        this.cargarUsuarios(completar, silenciosa);
+        this.cargarPendientes(false, completar, silenciosa);
+      });
   }
 
-  protected cargarUsuarios(): void {
-    this.cargandoUsuarios = true;
+  protected get servicioActualizacion(): ActualizacionService {
+    return this.actualizacion;
+  }
+
+  protected actualizarTodo(): void {
+    this.actualizacion.actualizarTodo();
+  }
+
+  protected cargarUsuarios(alFinalizar?: () => void, silenciosa = false): void {
+    if (!silenciosa) {
+      this.cargandoUsuarios = true;
+    }
+    this.errorUsuarios = '';
     this.usuariosService.listar().pipe(
       timeout({ first: 15000 }),
       finalize(() => {
-        this.cargandoUsuarios = false;
+        if (!silenciosa) {
+          this.cargandoUsuarios = false;
+        }
         this.changeDetector.markForCheck();
+        alFinalizar?.();
       }),
+      takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (usuarios) => {
         this.usuarios = usuarios;
         this.changeDetector.markForCheck();
       },
       error: (error: { error?: { error?: string } }) => {
-        this.mostrarError(this.mensajeDeError(error, 'No se pudieron cargar los usuarios.'));
+        this.errorUsuarios = this.mensajeDeError(error, 'No se pudieron cargar los usuarios.');
         this.changeDetector.markForCheck();
       },
     });
   }
 
   protected abrirPendientes(): void {
-    this.pendientesAbiertos = true;
-    this.cargandoSolicitudes = true;
+    this.cargarPendientes(true);
+  }
+
+  private cargarPendientes(
+    abrir: boolean,
+    alFinalizar?: () => void,
+    silenciosa = false,
+  ): void {
+    this.pendientesAbiertos = this.pendientesAbiertos || abrir;
+    if (!silenciosa) {
+      this.cargandoSolicitudes = true;
+    }
+    this.errorSolicitudes = '';
     this.usuariosService.listarPendientes().pipe(
       timeout({ first: 15000 }),
       finalize(() => {
-        this.cargandoSolicitudes = false;
+        if (!silenciosa) {
+          this.cargandoSolicitudes = false;
+        }
         this.changeDetector.markForCheck();
+        alFinalizar?.();
       }),
+      takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: (solicitudes) => {
         this.solicitudes = solicitudes;
@@ -90,7 +125,7 @@ export class GestionUsuarios implements OnInit {
         this.changeDetector.markForCheck();
       },
       error: (error: { error?: { error?: string } }) => {
-        this.mostrarError(this.mensajeDeError(error, 'No se pudieron cargar las solicitudes.'));
+        this.errorSolicitudes = this.mensajeDeError(error, 'No se pudieron cargar las solicitudes.');
         this.changeDetector.markForCheck();
       },
     });
@@ -282,16 +317,7 @@ export class GestionUsuarios implements OnInit {
   }
 
   protected nombreRol(rol: string): string {
-    switch (rol.toLowerCase().trim()) {
-      case 'estudiante':
-        return 'Estudiante';
-      case 'dir_academica':
-        return 'Dirección Académica';
-      case 'dir_carrera':
-        return 'Dirección de Carrera';
-      default:
-        return rol;
-    }
+    return traducirRol(rol);
   }
 
   protected nombreCarrera(carrera: string): string {

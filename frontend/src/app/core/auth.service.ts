@@ -8,7 +8,7 @@ interface LoginResponse {
   usuario: Usuario;
 }
 
-const API_URL = 'http://localhost:8080/api';
+export const API_URL = 'http://localhost:8080/api';
 const TOKEN_KEY = 'cae_token';
 
 @Injectable({ providedIn: 'root' })
@@ -16,6 +16,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
 
   readonly usuarioActual = signal<Usuario | null>(null);
+  readonly sesionExpirada = signal(false);
 
   get tokenActual(): string | null {
     return localStorage.getItem(TOKEN_KEY);
@@ -38,7 +39,7 @@ export class AuthService {
         tap((usuario) => this.usuarioActual.set(usuario)),
         catchError((error: HttpErrorResponse) => {
           if (error.status === 401) {
-            this.limpiarSesion();
+            this.marcarSesionExpirada();
             return of(null);
           }
           return throwError(() => error);
@@ -55,6 +56,7 @@ export class AuthService {
       .pipe(
         tap((respuesta) => {
           localStorage.setItem(TOKEN_KEY, respuesta.token);
+          this.sesionExpirada.set(false);
           this.usuarioActual.set(respuesta.usuario);
         }),
         map((respuesta) => respuesta.usuario),
@@ -84,5 +86,12 @@ export class AuthService {
   private limpiarSesion(): void {
     localStorage.removeItem(TOKEN_KEY);
     this.usuarioActual.set(null);
+    this.sesionExpirada.set(false);
+  }
+
+  marcarSesionExpirada(): void {
+    localStorage.removeItem(TOKEN_KEY);
+    this.usuarioActual.set(null);
+    this.sesionExpirada.set(true);
   }
 }

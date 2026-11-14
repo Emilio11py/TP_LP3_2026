@@ -6,6 +6,15 @@
       <p>Administra las cuentas y revisa las solicitudes de registro.</p>
     </div>
     <div class="management-actions">
+      <button
+        class="secondary-button refresh-button"
+        type="button"
+        [disabled]="servicioActualizacion.actualizando()"
+        (click)="actualizarTodo()"
+      >
+        <span [class.refresh-icon-spinning]="servicioActualizacion.actualizando()" aria-hidden="true">⟳</span>
+        {{ servicioActualizacion.actualizando() ? 'Actualizando…' : 'Actualizar' }}
+      </button>
       <button class="secondary-button" type="button" (click)="abrirSolicitudes()">
         Solicitudes pendientes
         <span class="badge">{{ cantidadPendiente }}</span>
@@ -14,6 +23,12 @@
         Crear usuario
       </button>
     </div>
+    @if (servicioActualizacion.actualizado()) {
+      <p class="refresh-status" role="status">Actualizado hace un momento</p>
+    }
+    @if (errorSolicitudes && !pendientesAbiertos) {
+      <p class="form-message error-message" role="alert">{{ errorSolicitudes }}</p>
+    }
   </div>
 
   @if (mensaje) {
@@ -145,6 +160,8 @@
       </div>
       @if (cargandoSolicitudes) {
         <p class="empty-message" role="status">Cargando solicitudes pendientes...</p>
+      } @else if (errorSolicitudes) {
+        <p class="form-message error-message" role="alert">{{ errorSolicitudes }}</p>
       } @else if (solicitudes.length === 0) {
         <p class="empty-message">Todavía no hay solicitudes de registro.</p>
       } @else {
@@ -165,7 +182,7 @@
                   <td>{{ solicitud.email }}</td>
                   <td>{{ solicitud.telefono_celular }}</td>
                   <td>{{ solicitud.carrera }}</td>
-                  <td>{{ solicitud.fecha_solicitud | date:'short' }}</td>
+                  <td>{{ solicitud.fecha_solicitud | fechaPy }}</td>
                   <td><span class="status-chip" [class]="solicitud.estado.toLowerCase()">{{ solicitud.estado }}</span></td>
                   <td class="decision-actions">
                     @if (solicitud.estado === 'PENDIENTE') {
@@ -193,6 +210,9 @@
         <p>{{ usuarios.length }} usuario(s) registrados</p>
       </div>
     </div>
+    @if (errorUsuarios) {
+      <p class="form-message error-message" role="alert">{{ errorUsuarios }}</p>
+    }
     @if (cargandoUsuarios) {
       <p class="empty-message" role="status">Cargando usuarios de la base de datos...</p>
     } @else if (usuarios.length === 0) {

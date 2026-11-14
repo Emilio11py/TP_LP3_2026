@@ -1,6 +1,6 @@
 # Frontend del Sistema CAE
 
-Aplicación web de Angular para iniciar sesión y navegar por las secciones iniciales del sistema.
+Aplicación web de Angular para iniciar sesión, consultar el progreso CAE y gestionar las solicitudes propias del estudiante.
 
 ## Requisitos
 
@@ -18,7 +18,7 @@ npm start
 
 Abre `http://localhost:4200`. El inicio de sesión usa el número de documento y la contraseña de una cuenta activa en la base de datos de la API.
 
-La pestaña de registro y los paneles de estudiante y administración son pantallas iniciales; su integración funcional se realizará en las próximas etapas.
+El panel del estudiante muestra el progreso de las ocho actividades reconocibles, permite enviar solicitudes con un comprobante opcional y consultar su estado y detalle. La revisión de solicitudes y el panel administrativo se implementarán en una etapa posterior.
 
 ## Validar
 

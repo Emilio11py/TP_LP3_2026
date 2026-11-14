@@ -1,16 +1,19 @@
 <main class="page-shell">
   @if (auth.usuarioActual(); as usuario) {
     <header class="topbar">
-      <a class="brand" href="#" aria-label="Inicio">
-        <span class="brand-mark">CAE</span>
-        <span class="brand-name">Sistema CAE</span>
-      </a>
+      <div class="brand-area">
+        <a class="brand" href="#" aria-label="Inicio">
+          <span class="brand-mark">CAE</span>
+          <span class="brand-name">Sistema CAE</span>
+        </a>
+        <app-criterio-cae />
+      </div>
       <nav class="main-nav" aria-label="Navegación principal">
         <button
           type="button"
           [class.active]="seccion === 'usuario'"
           [attr.aria-current]="seccion === 'usuario' ? 'page' : null"
-          (click)="seccion = 'usuario'"
+          (click)="seleccionarSeccion('usuario')"
         >
           Usuario
         </button>
@@ -18,7 +21,7 @@
           type="button"
           [class.active]="seccion === 'estudiante'"
           [attr.aria-current]="seccion === 'estudiante' ? 'page' : null"
-          (click)="seccion = 'estudiante'"
+          (click)="seleccionarSeccion('estudiante')"
         >
           Panel del Estudiante
         </button>
@@ -27,7 +30,7 @@
             type="button"
             [class.active]="seccion === 'administrativo'"
             [attr.aria-current]="seccion === 'administrativo' ? 'page' : null"
-            (click)="seccion = 'administrativo'"
+            (click)="seleccionarSeccion('administrativo')"
           >
             Panel Administrativo
           </button>
@@ -35,7 +38,7 @@
             type="button"
             [class.active]="seccion === 'gestion-usuarios'"
             [attr.aria-current]="seccion === 'gestion-usuarios' ? 'page' : null"
-            (click)="seccion = 'gestion-usuarios'"
+            (click)="seleccionarSeccion('gestion-usuarios')"
           >
             Gestión de Usuarios
           </button>
@@ -65,27 +68,42 @@
             <h2 id="profile-title">Datos del usuario</h2>
           </div>
           <dl class="profile-grid">
-            <div><dt>Número de documento</dt><dd>{{ usuario.nro_cedula }}</dd></div>
-            <div><dt>Matrícula</dt><dd>{{ usuario.codigo_matricula }}</dd></div>
-            <div><dt>Nombre completo</dt><dd>{{ nombreCompleto(usuario) }}</dd></div>
-            <div><dt>Correo electrónico</dt><dd>{{ usuario.email }}</dd></div>
-            <div><dt>Carrera</dt><dd>{{ nombreCarrera(usuario.carrera) }}</dd></div>
-            <div><dt>Tipo de usuario</dt><dd>{{ nombreRol(usuario.role_acceso) }}</dd></div>
+            <div>
+              <dt>Número de documento</dt>
+              <dd>{{ usuario.nro_cedula }}</dd>
+            </div>
+            <div>
+              <dt>Matrícula</dt>
+              <dd>{{ usuario.codigo_matricula }}</dd>
+            </div>
+            <div>
+              <dt>Nombre completo</dt>
+              <dd>{{ nombreCompleto(usuario) }}</dd>
+            </div>
+            <div>
+              <dt>Correo electrónico</dt>
+              <dd>{{ usuario.email }}</dd>
+            </div>
+            <div>
+              <dt>Carrera</dt>
+              <dd>{{ nombreCarrera(usuario.carrera) }}</dd>
+            </div>
+            <div>
+              <dt>Tipo de usuario</dt>
+              <dd>{{ nombreRol(usuario.role_acceso) }}</dd>
+            </div>
           </dl>
         </section>
       } @else if (seccion === 'estudiante') {
-        <section class="panel feature-panel">
-          <p class="eyebrow">ÁREA DEL ESTUDIANTE</p>
-          <h1>Panel del Estudiante</h1>
-          <p>Desde aquí podrás acceder a tus actividades y solicitudes CAE.</p>
-          <p class="coming-soon">Las funciones de este panel se agregarán en la siguiente etapa.</p>
-        </section>
+        <app-panel-estudiante />
       } @else if (seccion === 'administrativo' && esAdministrativo) {
         <section class="panel feature-panel">
           <p class="eyebrow">GESTIÓN DEL SISTEMA</p>
           <h1>Panel Administrativo</h1>
           <p>Este espacio estará destinado a la revisión y administración de solicitudes.</p>
-          <p class="coming-soon">Las funciones administrativas se agregarán en la siguiente etapa.</p>
+          <p class="coming-soon">
+            Las funciones administrativas se agregarán en la siguiente etapa.
+          </p>
         </section>
       } @else if (seccion === 'gestion-usuarios' && esAdministrativo) {
         <app-gestion-usuarios />
@@ -108,6 +126,11 @@
 
       <section class="auth-panel">
         <div class="auth-card">
+          @if (auth.sesionExpirada()) {
+            <p class="form-message error-message" role="alert">
+              Tu sesión expiró, volvé a iniciar sesión
+            </p>
+          }
           <div class="auth-heading">
             <p class="eyebrow">BIENVENIDO/A</p>
             <h2>Accede a tu cuenta</h2>
@@ -165,13 +188,17 @@
                 <button
                   class="visibility-button"
                   type="button"
-                  [attr.aria-label]="mostrarContrasenha ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                  [attr.aria-label]="
+                    mostrarContrasenha ? 'Ocultar contraseña' : 'Mostrar contraseña'
+                  "
                   [attr.aria-pressed]="mostrarContrasenha"
                   (click)="mostrarContrasenha = !mostrarContrasenha"
                 >
                   @if (mostrarContrasenha) {
                     <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A10.7 10.7 0 0112 5c5.5 0 9 7 9 7a15.8 15.8 0 01-3.2 3.9M6.2 6.2C3.9 7.7 3 12 3 12s3.5 7 9 7a10.4 10.4 0 004.2-.9" />
+                      <path
+                        d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A10.7 10.7 0 0112 5c5.5 0 9 7 9 7a15.8 15.8 0 01-3.2 3.9M6.2 6.2C3.9 7.7 3 12 3 12s3.5 7 9 7a10.4 10.4 0 004.2-.9"
+                      />
                     </svg>
                   } @else {
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -203,9 +230,21 @@
                 required
               />
               <label for="registro-nombres">Nombres</label>
-              <input id="registro-nombres" name="nombres" type="text" [(ngModel)]="registro.nombres" required />
+              <input
+                id="registro-nombres"
+                name="nombres"
+                type="text"
+                [(ngModel)]="registro.nombres"
+                required
+              />
               <label for="registro-apellidos">Apellidos</label>
-              <input id="registro-apellidos" name="apellidos" type="text" [(ngModel)]="registro.apellidos" required />
+              <input
+                id="registro-apellidos"
+                name="apellidos"
+                type="text"
+                [(ngModel)]="registro.apellidos"
+                required
+              />
               <label for="matricula">Matrícula</label>
               <input
                 id="matricula"
@@ -216,9 +255,22 @@
                 required
               />
               <label for="registro-email">Correo electrónico</label>
-              <input id="registro-email" name="email" type="email" autocomplete="email" [(ngModel)]="registro.email" required />
+              <input
+                id="registro-email"
+                name="email"
+                type="email"
+                autocomplete="email"
+                [(ngModel)]="registro.email"
+                required
+              />
               <label for="registro-telefono">Teléfono celular</label>
-              <input id="registro-telefono" name="telefono" type="tel" [(ngModel)]="registro.telefono_celular" required />
+              <input
+                id="registro-telefono"
+                name="telefono"
+                type="tel"
+                [(ngModel)]="registro.telefono_celular"
+                required
+              />
               <label for="registro-carrera">Carrera</label>
               <select id="registro-carrera" name="carrera" [(ngModel)]="registro.carrera" required>
                 <option value="" disabled>Selecciona tu carrera</option>
@@ -240,13 +292,17 @@
                 <button
                   class="visibility-button"
                   type="button"
-                  [attr.aria-label]="mostrarContrasenhaRegistro ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                  [attr.aria-label]="
+                    mostrarContrasenhaRegistro ? 'Ocultar contraseña' : 'Mostrar contraseña'
+                  "
                   [attr.aria-pressed]="mostrarContrasenhaRegistro"
                   (click)="mostrarContrasenhaRegistro = !mostrarContrasenhaRegistro"
                 >
                   @if (mostrarContrasenhaRegistro) {
                     <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A10.7 10.7 0 0112 5c5.5 0 9 7 9 7a15.8 15.8 0 01-3.2 3.9M6.2 6.2C3.9 7.7 3 12 3 12s3.5 7 9 7a10.4 10.4 0 004.2-.9" />
+                      <path
+                        d="M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A10.7 10.7 0 0112 5c5.5 0 9 7 9 7a15.8 15.8 0 01-3.2 3.9M6.2 6.2C3.9 7.7 3 12 3 12s3.5 7 9 7a10.4 10.4 0 004.2-.9"
+                      />
                     </svg>
                   } @else {
                     <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -263,7 +319,9 @@
                 <p class="form-message success-message" role="status">{{ mensajeRegistro }}</p>
               }
               <button class="primary-button" type="submit" [disabled]="cargando || registroEnviado">
-                {{ cargando ? 'Enviando...' : registroEnviado ? 'Solicitud enviada' : 'Registrarme' }}
+                {{
+                  cargando ? 'Enviando...' : registroEnviado ? 'Solicitud enviada' : 'Registrarme'
+                }}
               </button>
             </form>
           }

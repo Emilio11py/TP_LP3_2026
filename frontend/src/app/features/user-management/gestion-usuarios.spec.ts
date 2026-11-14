@@ -1,7 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ActualizacionService } from '../../core/actualizacion.service';
 import { DatosUsuario, UsuarioPendiente } from '../../models/usuario';
 import { GestionUsuarios } from './gestion-usuarios';
 
@@ -17,7 +18,6 @@ describe('GestionUsuarios', () => {
   });
 
   afterEach(() => {
-    vi.useRealTimers();
     httpTesting.verify();
   });
 
@@ -131,19 +131,21 @@ describe('GestionUsuarios', () => {
     expect(fixture.nativeElement.textContent).toContain('Usuarios existentes');
   });
 
-  it('refreshes the pending count automatically while user management is open', async () => {
-    vi.useFakeTimers();
+  it('refreshes users and pending registrations when requested', () => {
     const fixture = TestBed.createComponent(GestionUsuarios);
     fixture.detectChanges();
     httpTesting.expectOne('http://localhost:8080/api/usuarios').flush([existingUser]);
     httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes').flush([]);
     fixture.detectChanges();
 
-    await vi.advanceTimersByTimeAsync(15000);
-    const refresh = httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes');
-    refresh.flush([usuarioPendienteDePrueba(1)]);
+    buscarBoton(fixture.nativeElement, 'Actualizar').click();
+    const refreshedUsers = httpTesting.expectOne('http://localhost:8080/api/usuarios');
+    const refreshedPending = httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes');
+    refreshedUsers.flush([existingUser]);
+    refreshedPending.flush([usuarioPendienteDePrueba(1)]);
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.badge').textContent).toBe('1');
+    expect(TestBed.inject(ActualizacionService).actualizado()).toBe(true);
     fixture.destroy();
   });
 });

@@ -54,7 +54,7 @@ func TestCicloDeVidaSolicitud(t *testing.T) {
 	}
 
 	created := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", iniciarSesion.Token,
-		`{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"Taller de prueba","carga_horaria_en_minutos":120}`, "")
+		`{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"Taller de prueba","carga_horaria_en_minutos":120,"carrera":"Ing. Informática"}`, "")
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create request status = %d, body = %s", created.Code, created.Body.String())
 	}
@@ -71,6 +71,16 @@ func TestCicloDeVidaSolicitud(t *testing.T) {
 	}
 	if ownerID != 1 {
 		t.Fatalf("request owner = %d, want authenticated user 1", ownerID)
+	}
+	var solicitudesGuardadas, detallesGuardados int
+	if err := db.QueryRow("SELECT COUNT(*) FROM SOLICITUDES_CAES").Scan(&solicitudesGuardadas); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.QueryRow("SELECT COUNT(*) FROM DETALLE_SOLICITUDES_CAES").Scan(&detallesGuardados); err != nil {
+		t.Fatal(err)
+	}
+	if solicitudesGuardadas != 1 || detallesGuardados != 1 {
+		t.Fatalf("filas guardadas solicitud/detalle = %d/%d", solicitudesGuardadas, detallesGuardados)
 	}
 
 	otherLogin := realizarPeticionDePrueba(handler, http.MethodPost, "/api/auth/login", "", `{"email":"other@example.test","contrasenha":"other-password"}`, "")
@@ -112,6 +122,13 @@ func TestCicloDeVidaSolicitud(t *testing.T) {
 	if response.Code != http.StatusCreated {
 		t.Fatalf("upload status = %d, body = %s", response.Code, response.Body.String())
 	}
+	var documentosGuardados int
+	if err := db.QueryRow("SELECT COUNT(*) FROM DETALLE_DOCUMENT_SOLICITUD_CAES").Scan(&documentosGuardados); err != nil {
+		t.Fatal(err)
+	}
+	if documentosGuardados != 1 {
+		t.Fatalf("documentos guardados = %d, se esperaba 1", documentosGuardados)
+	}
 	var uploaded struct {
 		ID int64 `json:"id_documento"`
 	}
@@ -141,8 +158,66 @@ func TestCicloDeVidaSolicitud(t *testing.T) {
 		t.Fatalf("second decision status = %d, want 409", repeatedDecision.Code)
 	}
 	detail := realizarPeticionDePrueba(handler, http.MethodGet, "/api/solicitudes/"+numeroComoTextoJSON(result.ID), iniciarSesion.Token, "", "")
-	if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), `"estado_solicitud":"APROBADO"`) {
+	if detail.Code != http.StatusOK ||
+		!strings.Contains(detail.Body.String(), `"estado_solicitud":"APROBADO"`) ||
+		!strings.Contains(detail.Body.String(), `"fecha_solicitud":"`) ||
+		strings.Contains(detail.Body.String(), `"fecha_solicitud":"2026-10-20T`) ||
+		!strings.Contains(detail.Body.String(), `"hora_solicitud":"`) {
 		t.Fatalf("student cannot see request decision: %d, %s", detail.Code, detail.Body.String())
+	}
+}
+
+func TestNuevaSolicitudApareceComoPendienteEnProgreso(t *testing.T) {
+	handler := CrearEnrutador(crearBaseDeDatosDePrueba(t), "http://localhost:4200")
+	token := iniciarSesionDePrueba(t, handler, "student@example.test", "student-password")
+	created := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", token,
+		`{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"Curso pendiente","horas":40,"carrera":"Ing. Informática"}`, "")
+	if created.Code != http.StatusCreated {
+		t.Fatalf("crear solicitud = %d, %s", created.Code, created.Body.String())
+	}
+	progresoResponse := realizarPeticionDePrueba(handler, http.MethodGet, "/api/progreso", token, "", "")
+	if progresoResponse.Code != http.StatusOK {
+		t.Fatalf("consultar progreso = %d, %s", progresoResponse.Code, progresoResponse.Body.String())
+	}
+	var progreso struct {
+		Pendientes  float64 `json:"pendientes_estimado"`
+		Actividades []struct {
+			ID        int     `json:"id_actividad"`
+			Pendiente float64 `json:"pendiente"`
+		} `json:"por_actividad"`
+	}
+	if err := json.Unmarshal(progresoResponse.Body.Bytes(), &progreso); err != nil {
+		t.Fatal(err)
+	}
+	if progreso.Pendientes != 2.5 {
+		t.Fatalf("pendientes estimados = %v, se esperaba 2.5", progreso.Pendientes)
+	}
+	for _, actividad := range progreso.Actividades {
+		if actividad.ID == 2 {
+			if actividad.Pendiente != 2.5 {
+				t.Fatalf("pendiente de cursos = %v, se esperaba 2.5", actividad.Pendiente)
+			}
+			return
+		}
+	}
+	t.Fatal("no se encontró la actividad de cursos en el progreso")
+}
+
+func TestProgresoCalculaSolicitudesAntiguasSinCreditos(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	token := iniciarSesionDePrueba(t, handler, "student@example.test", "student-password")
+	created := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", token,
+		`{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"Curso antiguo","horas":32,"carrera":"Ing. Informática"}`, "")
+	if created.Code != http.StatusCreated {
+		t.Fatalf("crear solicitud = %d, %s", created.Code, created.Body.String())
+	}
+	if _, err := db.Exec("UPDATE DETALLE_SOLICITUDES_CAES SET CREDITOS_CALCULADOS = NULL"); err != nil {
+		t.Fatal(err)
+	}
+	progresoResponse := realizarPeticionDePrueba(handler, http.MethodGet, "/api/progreso", token, "", "")
+	if progresoResponse.Code != http.StatusOK || !strings.Contains(progresoResponse.Body.String(), `"pendientes_estimado":2`) {
+		t.Fatalf("progreso de solicitud antigua = %d, %s", progresoResponse.Code, progresoResponse.Body.String())
 	}
 }
 
@@ -170,6 +245,233 @@ func TestAutenticacionYCORS(t *testing.T) {
 	preflight := realizarPeticionDePrueba(handler, http.MethodOptions, "/api/solicitudes", "", "", "http://localhost:4200")
 	if preflight.Code != http.StatusNoContent {
 		t.Fatalf("preflight status = %d, want 204", preflight.Code)
+	}
+}
+
+func TestCrearSolicitudAyudantia(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	login := realizarPeticionDePrueba(handler, http.MethodPost, "/api/auth/login", "",
+		`{"email":"student@example.test","contrasenha":"student-password"}`, "")
+	var sesion struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &sesion); err != nil || sesion.Token == "" {
+		t.Fatalf("no se pudo iniciar sesión: %v", err)
+	}
+
+	response := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", sesion.Token,
+		`{"id_actividad":4,"materia":"Álgebra","semanas":8,"horas_semanales":3,"carrera":"Ing. Informática"}`, "")
+	if response.Code != http.StatusCreated {
+		t.Fatalf("crear ayudantía = %d, %s", response.Code, response.Body.String())
+	}
+	var carga, semanas int
+	var creditos, horasSemanales float64
+	var materia string
+	if err := db.QueryRow(`
+		SELECT CARGA_HORARIA_EN_MINUTOS, CREDITOS_CALCULADOS, MATERIA, SEMANAS, HORAS_SEMANALES
+		FROM DETALLE_SOLICITUDES_CAES
+	`).Scan(&carga, &creditos, &materia, &semanas, &horasSemanales); err != nil {
+		t.Fatal(err)
+	}
+	if carga != 1440 || creditos != 3 || materia != "Álgebra" || semanas != 8 || horasSemanales != 3 {
+		t.Fatalf("detalle ayudantía incorrecto: carga=%d créditos=%v materia=%q semanas=%d horas=%v",
+			carga, creditos, materia, semanas, horasSemanales)
+	}
+}
+
+func TestCrearConferenciaSinOrganizador(t *testing.T) {
+	handler := CrearEnrutador(crearBaseDeDatosDePrueba(t), "http://localhost:4200")
+	login := realizarPeticionDePrueba(handler, http.MethodPost, "/api/auth/login", "",
+		`{"email":"student@example.test","contrasenha":"student-password"}`, "")
+	var sesion struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &sesion); err != nil || sesion.Token == "" {
+		t.Fatalf("no se pudo iniciar sesión: %v", err)
+	}
+	response := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", sesion.Token,
+		`{"id_actividad":3,"fecha_actividad":"2026-10-20","nombre_actividad":"Congreso","horas":24,"carrera":"Ing. Informática"}`, "")
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("conferencia sin organizador = %d, se esperaba 400: %s", response.Code, response.Body.String())
+	}
+}
+
+func TestCrearSolicitudDuplicada(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	login := realizarPeticionDePrueba(handler, http.MethodPost, "/api/auth/login", "",
+		`{"email":"student@example.test","contrasenha":"student-password"}`, "")
+	var sesion struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &sesion); err != nil || sesion.Token == "" {
+		t.Fatalf("no se pudo iniciar sesión: %v", err)
+	}
+	body := `{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"  Taller de prueba ","horas":24,"carrera":"Ing. Informática"}`
+	first := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", sesion.Token, body, "")
+	if first.Code != http.StatusCreated {
+		t.Fatalf("primera solicitud = %d, %s", first.Code, first.Body.String())
+	}
+	second := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", sesion.Token,
+		`{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"taller de prueba","horas":24,"carrera":"Ing. Informática"}`, "")
+	if second.Code != http.StatusConflict || !strings.Contains(second.Body.String(), "Ya existe una solicitud") {
+		t.Fatalf("duplicado = %d, %s", second.Code, second.Body.String())
+	}
+}
+
+func TestRevisorCreaSolicitudParaEstudiante(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	reviewer := iniciarSesionDePrueba(t, handler, "reviewer@example.test", "reviewer-password")
+	response := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", reviewer,
+		`{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"Curso cargado","horas":32,"carrera":"Ing. Informática","id_usuario_solicitante":1}`, "")
+	if response.Code != http.StatusCreated {
+		t.Fatalf("crear solicitud para estudiante = %d, %s", response.Code, response.Body.String())
+	}
+	var propietario, cargador int
+	if err := db.QueryRow("SELECT ID_USUARIO_SOLICITA, ID_USUARIO_CARGA FROM SOLICITUDES_CAES").Scan(&propietario, &cargador); err != nil {
+		t.Fatal(err)
+	}
+	if propietario != 1 || cargador != 3 {
+		t.Fatalf("propietario/cargador = %d/%d, se esperaba 1/3", propietario, cargador)
+	}
+	listado := realizarPeticionDePrueba(handler, http.MethodGet, "/api/solicitudes", reviewer, "", "")
+	if listado.Code != http.StatusOK ||
+		!strings.Contains(listado.Body.String(), `"carrera":"Ing. Informática"`) ||
+		!strings.Contains(listado.Body.String(), `"cargado_por_nombre":"Revisor Uno"`) {
+		t.Fatalf("listado de solicitud cargada = %d, %s", listado.Code, listado.Body.String())
+	}
+}
+
+func TestPermisosIDUsuarioSolicitante(t *testing.T) {
+	handler := CrearEnrutador(crearBaseDeDatosDePrueba(t), "http://localhost:4200")
+	student := iniciarSesionDePrueba(t, handler, "student@example.test", "student-password")
+	studentResponse := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", student,
+		`{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"Curso","horas":16,"carrera":"Ing. Informática","id_usuario_solicitante":2}`, "")
+	if studentResponse.Code != http.StatusForbidden {
+		t.Fatalf("estudiante usando id_usuario_solicitante = %d, se esperaba 403", studentResponse.Code)
+	}
+
+	reviewer := iniciarSesionDePrueba(t, handler, "reviewer@example.test", "reviewer-password")
+	reviewerResponse := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", reviewer,
+		`{"id_actividad":2,"fecha_actividad":"2026-10-20","nombre_actividad":"Curso","horas":16,"carrera":"Ing. Informática"}`, "")
+	if reviewerResponse.Code != http.StatusBadRequest {
+		t.Fatalf("revisor sin destinatario = %d, se esperaba 400", reviewerResponse.Code)
+	}
+}
+
+func TestListarEstudiantesConBusqueda(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	reviewer := iniciarSesionDePrueba(t, handler, "reviewer@example.test", "reviewer-password")
+	response := realizarPeticionDePrueba(handler, http.MethodGet, "/api/estudiantes?buscar=1002", reviewer, "", "")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"nro_cedula":1002`) {
+		t.Fatalf("búsqueda de estudiantes = %d, %s", response.Code, response.Body.String())
+	}
+	if _, err := db.Exec("UPDATE USUARIOS SET NOMBRES = 'José', APELLIDOS = 'Peña' WHERE ID_USUARIO = 2"); err != nil {
+		t.Fatal(err)
+	}
+	acentoOmitido := realizarPeticionDePrueba(handler, http.MethodGet, "/api/estudiantes?buscar=JOSE%20PENA", reviewer, "", "")
+	if acentoOmitido.Code != http.StatusOK || !strings.Contains(acentoOmitido.Body.String(), `"id_usuario":2`) {
+		t.Fatalf("búsqueda sin tildes = %d, %s", acentoOmitido.Code, acentoOmitido.Body.String())
+	}
+	student := iniciarSesionDePrueba(t, handler, "student@example.test", "student-password")
+	denied := realizarPeticionDePrueba(handler, http.MethodGet, "/api/estudiantes", student, "", "")
+	if denied.Code != http.StatusForbidden {
+		t.Fatalf("estudiante consultando listado = %d, se esperaba 403", denied.Code)
+	}
+}
+
+func iniciarSesionDePrueba(t *testing.T, handler http.Handler, email, password string) string {
+	t.Helper()
+	response := realizarPeticionDePrueba(handler, http.MethodPost, "/api/auth/login", "",
+		`{"email":"`+email+`","contrasenha":"`+password+`"}`, "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("inicio de sesión de prueba = %d, %s", response.Code, response.Body.String())
+	}
+	var sesion struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &sesion); err != nil || sesion.Token == "" {
+		t.Fatalf("respuesta de sesión inválida: %v", err)
+	}
+	return sesion.Token
+}
+
+func TestProgresoAplicaTopesYTruncado(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	for _, solicitud := range []struct {
+		actividad int
+		estado    string
+		creditos  float64
+	}{
+		{1, "APROBADO", 5.7},
+		{2, "APROBADO", 0.7},
+		{8, "APROBADO", 0.8},
+		{3, "PENDIENTE", 2.5},
+		{4, "EN_REVISION", 0.4},
+		{5, "RECHAZADO", 1.8},
+	} {
+		result, err := db.Exec(`
+			INSERT INTO SOLICITUDES_CAES
+				(FECHA_SOLICITUD, HORA_SOLICITUD, ID_ACTIVIDAD, ID_USUARIO_SOLICITA, ESTADO_SOLICITUD)
+			VALUES ('2026-10-20', '10:00:00', ?, 1, ?)
+		`, solicitud.actividad, solicitud.estado)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id, err := result.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Exec(`
+			INSERT INTO DETALLE_SOLICITUDES_CAES
+				(ID_SOLICITUD_CAE, FECHA_ACTIVIDAD, ACTIVIDAD, CARGA_HORARIA_EN_MINUTOS, CREDITOS_CALCULADOS)
+			VALUES (?, '2026-10-20', 'Actividad de prueba', 60, ?)
+		`, id, solicitud.creditos); err != nil {
+			t.Fatal(err)
+		}
+	}
+	login := realizarPeticionDePrueba(handler, http.MethodPost, "/api/auth/login", "",
+		`{"email":"student@example.test","contrasenha":"student-password"}`, "")
+	var sesion struct {
+		Token string `json:"token"`
+	}
+	if err := json.Unmarshal(login.Body.Bytes(), &sesion); err != nil || sesion.Token == "" {
+		t.Fatalf("no se pudo iniciar sesión: %v", err)
+	}
+	response := realizarPeticionDePrueba(handler, http.MethodGet, "/api/progreso", sesion.Token, "", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("progreso = %d, %s", response.Code, response.Body.String())
+	}
+	var progreso struct {
+		Meta                    int     `json:"meta"`
+		TotalAprobado           int     `json:"total_aprobado"`
+		TotalAprobadoSinTruncar float64 `json:"total_aprobado_sin_truncar"`
+		Faltan                  float64 `json:"faltan"`
+		Porcentaje              int     `json:"porcentaje"`
+		PendientesEstimado      float64 `json:"pendientes_estimado"`
+		RechazadoEstimado       float64 `json:"rechazado_estimado"`
+		PorActividad            []struct {
+			IDActividad int     `json:"id_actividad"`
+			Aprobado    float64 `json:"aprobado"`
+			Computable  float64 `json:"computable"`
+			Tope        float64 `json:"tope"`
+		} `json:"por_actividad"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &progreso); err != nil {
+		t.Fatal(err)
+	}
+	if progreso.Meta != 20 || progreso.TotalAprobado != 6 || progreso.TotalAprobadoSinTruncar != 6.5 ||
+		progreso.Faltan != 14 || progreso.Porcentaje != 30 ||
+		progreso.PendientesEstimado != 2.9 || progreso.RechazadoEstimado != 1.8 {
+		t.Fatalf("resumen de progreso incorrecto: %+v", progreso)
+	}
+	if len(progreso.PorActividad) != 8 || progreso.PorActividad[0].Aprobado != 5.7 ||
+		progreso.PorActividad[0].Computable != 5 || progreso.PorActividad[0].Tope != 5 {
+		t.Fatalf("topes o actividades incorrectos: %+v", progreso.PorActividad)
 	}
 }
 
@@ -436,13 +738,28 @@ func crearBaseDeDatosDePrueba(t *testing.T) *sql.DB {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec("INSERT INTO ACTIVIDADES VALUES (2, 'Cursos o Talleres', 1)"); err != nil {
-		t.Fatal(err)
+	actividades := []string{
+		"Asignaturas electivas",
+		"Cursos o Talleres",
+		"Conferencias, congresos y seminarios",
+		"Ayudantías",
+		"Pasantías extracurriculares",
+		"Investigación",
+		"Extensión universitaria",
+		"Compromiso social",
+	}
+	for i, nombre := range actividades {
+		if _, err := db.Exec("INSERT INTO ACTIVIDADES VALUES (?, ?, 1)", i+1, nombre); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := services.ValidarEsquema(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
 	if err := services.AsegurarEsquemaGestionUsuarios(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	if err := services.AsegurarEsquemaSolicitudes(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
 	return db

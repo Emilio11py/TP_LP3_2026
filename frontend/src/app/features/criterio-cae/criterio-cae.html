@@ -1,0 +1,70 @@
+<button #botonAbrir class="main-nav-button criterion-button" type="button" (click)="abrir()">
+  Criterio CAE
+</button>
+
+@if (abierto) {
+  <div class="criterion-backdrop" (click)="cerrar()">
+    <section
+      class="criterion-modal"
+      role="dialog"
+      tabindex="-1"
+      aria-modal="true"
+      aria-labelledby="criterion-title"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="criterion-heading">
+        <div>
+          <p class="eyebrow">REGLAMENTO</p>
+          <h2 id="criterion-title">Criterios de Créditos Académicos Extracurriculares</h2>
+          <p>Resolución 33/2020 – Reglamento CAE</p>
+        </div>
+        <button class="secondary-button" type="button" (click)="cerrar()">Cerrar</button>
+      </div>
+
+      <p class="criterion-summary">
+        La meta es de 20 CAE. Los créditos de cada actividad llevan un decimal y el total se trunca
+        (Art. 5). La Dirección de Carrera puede ajustar créditos en casos excepcionales (Art. 7).
+      </p>
+
+      @if (cargando) {
+        <p class="loading-message" role="status">Cargando criterios...</p>
+      } @else if (error) {
+        <p class="form-message error-message" role="alert">{{ error }}</p>
+        <button class="secondary-button" type="button" (click)="abrir()">Reintentar</button>
+      } @else {
+        <div class="criterion-table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Actividad</th>
+                <th>Horas por 1 CAE</th>
+                <th>Máximo de CAE</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (regla of reglas; track regla.id_actividad) {
+                <tr>
+                  <td>{{ regla.nombre }}</td>
+                  <td>{{ horasPorCAE(regla) }}</td>
+                  <td>{{ maximoCAE(regla) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+
+      <div class="criterion-actions">
+        <a
+          class="primary-button compact-button"
+          href="/docs/resolucion-33-reglamento-cae.pdf"
+          target="_blank"
+          rel="noopener"
+        >
+          Abrir Resolución
+        </a>
+        <button class="secondary-button" type="button" (click)="cerrar()">Cerrar</button>
+      </div>
+    </section>
+  </div>
+}

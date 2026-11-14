@@ -325,8 +325,10 @@ func (a *App) listarUsuariosPendientes(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.DB.QueryContext(r.Context(), `
 		SELECT p.ID_USUARIO_PENDIENTE, p.NRO_CEDULA, p.NOMBRES, p.APELLIDOS,
 		       p.CODIGO_MATRICULA, p.EMAIL, p.TELEFONO_CELULAR, 'estudiante',
-		       p.CARRERA, p.ESTADO, p.FECHA_SOLICITUD,
-		       IFNULL(p.FECHA_REVISION, ''), IFNULL(p.ID_USUARIO_REVISOR, 0),
+		       p.CARRERA, p.ESTADO,
+		       substr(CAST(p.FECHA_SOLICITUD AS TEXT), 1, 10),
+		       IFNULL(substr(CAST(p.FECHA_REVISION AS TEXT), 1, 10), ''),
+		       IFNULL(p.ID_USUARIO_REVISOR, 0),
 		       IFNULL(u.NOMBRES || ' ' || u.APELLIDOS, '')
 		FROM USUARIOS_PENDIENTES p
 		LEFT JOIN USUARIOS u ON u.ID_USUARIO = p.ID_USUARIO_REVISOR

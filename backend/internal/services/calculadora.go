@@ -1,43 +1,102 @@
 package services
 
-// CalcularCreditos convierte las horas de una actividad en créditos CAE con sus topes.
-func CalcularCreditos(tipoActividad, organizador string, horas float64) float64 {
-	// El tipo de actividad determina qué regla se aplica a las horas informadas.
-	switch tipoActividad {
-	case "curso_taller":
-		// Cada 16 horas de curso o taller equivalen a un crédito, con máximo de 5.
-		creditos := horas / 16.0
-		if creditos > 5.0 {
-			return 5.0 // Cap máximo de 5 CAE
-		}
-		return creditos
+import (
+	"fmt"
+	"math"
+	"strings"
+)
 
-	case "conferencia":
-		// Para conferencias, la cantidad de horas por crédito depende del organizador.
-		var tasa float64
-		switch organizador {
-		case "FCYT":
-			tasa = 16.0
-		case "UC_OTRAS":
-			tasa = 32.0
-		default: // EXTERNO
-			tasa = 48.0
-		}
-		creditos := horas / tasa
-		if creditos > 4.0 {
-			return 4.0 // Cap máximo de 4 CAE
-		}
-		return creditos
+// DatosCalculo contiene la información necesaria para calcular una solicitud.
+type DatosCalculo struct {
+	Horas          float64
+	Organizador    string
+	Semanas        int
+	HorasSemanales float64
+}
 
-	case "investigacion", "extension":
-		// Investigación y extensión usan una tasa común y un máximo de 4 créditos.
-		creditos := horas / 32.0
-		if creditos > 4.0 {
-			return 4.0 // Cap máximo de 4 CAE
-		}
-		return creditos
+// ReglaActividad describe la fórmula y los campos requeridos por actividad.
+type ReglaActividad struct {
+	IDActividad      int                `json:"id_actividad"`
+	Nombre           string             `json:"nombre"`
+	HorasPorCredito  float64            `json:"horas_por_credito"`
+	TopeAcumulado    float64            `json:"tope_acumulado"`
+	TopePorSolicitud float64            `json:"tope_por_solicitud,omitempty"`
+	CamposRequeridos []string           `json:"campos_requeridos"`
+	TasasConferencia map[string]float64 `json:"tasas_conferencia,omitempty"`
+}
 
-	default:
-		return 0.0
+var reglasActividades = []ReglaActividad{
+	{IDActividad: 1, Nombre: "Asignaturas electivas", HorasPorCredito: 1, TopeAcumulado: 5, CamposRequeridos: []string{"materia", "semanas", "horas_semanales"}},
+	{IDActividad: 2, Nombre: "Cursos o Talleres", HorasPorCredito: 16, TopeAcumulado: 5, CamposRequeridos: []string{"nombre", "fecha", "horas"}},
+	{IDActividad: 3, Nombre: "Conferencias, congresos y seminarios", HorasPorCredito: 16, TopeAcumulado: 4, CamposRequeridos: []string{"nombre", "fecha", "horas", "organizador"}, TasasConferencia: map[string]float64{"FCYT": 16, "UC_OTRAS": 32, "EXTERNO": 48}},
+	{IDActividad: 4, Nombre: "Ayudantías", HorasPorCredito: 1, TopeAcumulado: 4, CamposRequeridos: []string{"materia", "semanas", "horas_semanales"}},
+	{IDActividad: 5, Nombre: "Pasantías extracurriculares", HorasPorCredito: 48, TopeAcumulado: 4, CamposRequeridos: []string{"nombre", "fecha", "horas"}},
+	{IDActividad: 6, Nombre: "Investigación", HorasPorCredito: 32, TopeAcumulado: 8, TopePorSolicitud: 4, CamposRequeridos: []string{"nombre", "fecha", "horas"}},
+	{IDActividad: 7, Nombre: "Extensión universitaria", HorasPorCredito: 32, TopeAcumulado: 4, CamposRequeridos: []string{"nombre", "fecha", "horas"}},
+	{IDActividad: 8, Nombre: "Compromiso social", HorasPorCredito: 32, TopeAcumulado: 2, CamposRequeridos: []string{"nombre", "fecha", "horas"}},
+}
+
+// ReglasDeActividades devuelve una copia de las reglas para su publicación en la API.
+func ReglasDeActividades() []ReglaActividad {
+	resultado := make([]ReglaActividad, len(reglasActividades))
+	for i, regla := range reglasActividades {
+		resultado[i] = regla
+		resultado[i].CamposRequeridos = append([]string(nil), regla.CamposRequeridos...)
+		if regla.TasasConferencia != nil {
+			resultado[i].TasasConferencia = make(map[string]float64, len(regla.TasasConferencia))
+			for organizador, tasa := range regla.TasasConferencia {
+				resultado[i].TasasConferencia[organizador] = tasa
+			}
+		}
 	}
+	return resultado
+}
+
+// ReglaDeActividad devuelve la configuración de una actividad por ID.
+func ReglaDeActividad(id int) (ReglaActividad, bool) {
+	for _, regla := range reglasActividades {
+		if regla.IDActividad == id {
+			return regla, true
+		}
+	}
+	return ReglaActividad{}, false
+}
+
+// CalcularCreditos calcula los CAE de una solicitud y los trunca a un decimal.
+func CalcularCreditos(idActividad int, datos DatosCalculo) (float64, error) {
+	regla, existe := ReglaDeActividad(idActividad)
+	if !existe {
+		return 0, fmt.Errorf("actividad %d fuera del rango permitido (1 a 8)", idActividad)
+	}
+
+	var creditos float64
+	if idActividad == 1 || idActividad == 4 {
+		if datos.Semanas <= 0 || !esPositivoFinito(datos.HorasSemanales) {
+			return 0, fmt.Errorf("semanas y horas semanales deben ser mayores a cero")
+		}
+		creditos = datos.HorasSemanales
+	} else {
+		if !esPositivoFinito(datos.Horas) {
+			return 0, fmt.Errorf("las horas deben ser mayores a cero")
+		}
+		tasa := regla.HorasPorCredito
+		if idActividad == 3 {
+			organizador := strings.ToUpper(strings.TrimSpace(datos.Organizador))
+			var existeOrganizador bool
+			tasa, existeOrganizador = regla.TasasConferencia[organizador]
+			if !existeOrganizador {
+				return 0, fmt.Errorf("el organizador de la conferencia es obligatorio y debe ser FCYT, UC_OTRAS o EXTERNO")
+			}
+		}
+		creditos = datos.Horas / tasa
+	}
+
+	if regla.TopePorSolicitud > 0 && creditos > regla.TopePorSolicitud {
+		creditos = regla.TopePorSolicitud
+	}
+	return math.Trunc(creditos*10) / 10, nil
+}
+
+func esPositivoFinito(valor float64) bool {
+	return valor > 0 && !math.IsNaN(valor) && !math.IsInf(valor, 0)
 }
