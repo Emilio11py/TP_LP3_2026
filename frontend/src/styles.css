@@ -20,3 +20,25 @@ button,
 input {
   font: inherit;
 }
+
+.barra-progreso {
+  height: 11px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e4edf4;
+}
+
+.barra-progreso__relleno {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1478b8;
+}
+
+.barra-progreso__relleno--visible {
+  min-width: 2px;
+}
+
+.barra-progreso--cumplido .barra-progreso__relleno {
+  background: #246b43;
+}

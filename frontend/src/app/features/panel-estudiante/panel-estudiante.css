@@ -33,13 +33,6 @@
   gap: 10px;
 }
 
-.activity-pending {
-  display: block;
-  margin-top: 6px;
-  color: #8a5a00;
-  font-size: 12px;
-}
-
 .student-heading h1 {
   margin: 0;
   color: #173d5e;
@@ -64,117 +57,16 @@
   border-bottom: 1px solid #e4edf4;
 }
 
-.progress-summary {
-  margin: 0;
-}
-
-.progress-summary h2 {
-  margin: 0;
-  color: #173d5e;
-  font-size: clamp(28px, 4vw, 38px);
-}
-
-.summary-progress-copy {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-  color: #35566e;
-  font-size: 14px;
-}
-
-.summary-progress-copy p {
-  margin: 0;
-}
-
-.summary-progress-copy strong {
-  color: #126eae;
-}
-
-.progress-track,
-.mini-progress {
-  height: 9px;
-  overflow: hidden;
-  border-radius: 8px;
-  background: #eaf3f9;
-}
-
-.progress-track span,
-.mini-progress span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: #348ac5;
-}
-
-.progress-summary .progress-track {
-  margin: 12px 0;
-}
-
-.summary-status {
-  display: flex;
-  flex-wrap: wrap;
+.request-history {
+  display: grid;
   gap: 8px;
-  margin: 0;
-  color: #71869a;
-  font-size: 13px;
-}
-
-.pending-text {
-  color: #8a5a00;
-}
-
-.approved-text {
-  color: #246b43;
-}
-
-.rejected-text {
-  color: #a63731;
-}
-
-.requirement-met {
-  color: #246b43 !important;
-  font-weight: 700;
+  padding-left: 20px;
+  color: #526d82;
+  font-size: 12px;
 }
 
 .panel h2 {
   margin-bottom: 16px;
-}
-
-.activity-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.activity-credit {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid #e4edf4;
-  border-radius: 8px;
-  background: #f6faff;
-}
-
-.activity-credit h3 {
-  margin: 0;
-  color: #35566e;
-  font-size: 14px;
-}
-
-.activity-credit strong {
-  color: #173d5e;
-  font-size: 13px;
-}
-
-.activity-percentage {
-  color: #71869a;
-  font-size: 12px;
-}
-
-.mini-progress {
-  height: 7px;
 }
 
 .filter-label {
@@ -541,7 +433,6 @@ tfoot th {
 }
 
 @media (max-width: 640px) {
-  .activity-grid,
   .detail-grid {
     grid-template-columns: 1fr;
   }

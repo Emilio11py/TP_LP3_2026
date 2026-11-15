@@ -1,0 +1,346 @@
+<section class="admin-panel">
+  <header class="admin-heading">
+    <div>
+      <p class="eyebrow">GESTIÓN DEL SISTEMA</p>
+      <h1>Panel Administrativo</h1>
+    </div>
+    <div class="admin-refresh">
+      <button class="secondary-button refresh-button" type="button" (click)="actualizarTodo()"
+        [disabled]="servicioActualizacion.actualizando()">
+        <span [class.refresh-icon-spinning]="servicioActualizacion.actualizando()" aria-hidden="true">⟳</span>
+        Actualizar
+      </button>
+      @if (servicioActualizacion.actualizado()) {
+        <span class="refresh-status" role="status">Actualizado</span>
+      }
+    </div>
+  </header>
+
+  @if (errorResumen || errorReglas) {
+    <p class="form-message error-message" role="alert">{{ errorResumen || errorReglas }}</p>
+  }
+
+  @if (resumen) {
+    <section class="admin-stat-grid" aria-label="Resumen de solicitudes">
+      <button class="admin-stat pending" type="button" (click)="filtrarEstado('PENDIENTE')">
+        <span>Pendientes</span><strong>{{ resumen.pendientes }}</strong>
+      </button>
+      <button class="admin-stat review" type="button" (click)="filtrarEstado('EN_REVISION')">
+        <span>En revisión</span><strong>{{ resumen.en_revision }}</strong>
+      </button>
+      <button class="admin-stat approved" type="button" (click)="filtrarEstado('APROBADO')">
+        <span>Aprobadas</span><strong>{{ resumen.aprobadas }}</strong>
+      </button>
+      <button class="admin-stat rejected" type="button" (click)="filtrarEstado('RECHAZADO')">
+        <span>Rechazadas</span><strong>{{ resumen.rechazadas }}</strong>
+      </button>
+      <article class="admin-stat completed">
+        <span>Alumnos que cumplieron 20 CAE</span><strong>{{ resumen.alumnos_cumplieron }}</strong>
+      </article>
+    </section>
+  } @else if (cargandoResumen) {
+    <p class="loading-message" role="status">Cargando resumen...</p>
+  } @else if (errorResumen) {
+    <p class="empty-message">No se pudo obtener el resumen. Usa Actualizar para reintentar.</p>
+  }
+
+  <nav class="admin-tabs" role="tablist" aria-label="Panel administrativo">
+    <button type="button" role="tab" [attr.aria-selected]="pestana === 'bandeja'"
+      [class.active]="pestana === 'bandeja'" (click)="cambiarPestana('bandeja')">
+      Bandeja de solicitudes
+    </button>
+    <button type="button" role="tab" [attr.aria-selected]="pestana === 'seguimiento'"
+      [class.active]="pestana === 'seguimiento'" (click)="cambiarPestana('seguimiento')">
+      Seguimiento de alumnos
+    </button>
+  </nav>
+
+  @if (pestana === 'bandeja') {
+    <section class="panel admin-content">
+      <div class="admin-filters">
+        <label class="admin-search">
+          <span aria-hidden="true">⌕</span>
+          <input class="form-input" type="search" placeholder="Buscar alumno"
+            aria-label="Buscar por nombre, apellido, cédula o matrícula"
+            [(ngModel)]="filtros.buscar" (ngModelChange)="alCambiarBusquedaSolicitudes()">
+        </label>
+        <label>Estado
+          <select class="form-input" [(ngModel)]="filtros.estado" (ngModelChange)="cargarAlCambiarFiltro()">
+            <option value="">Todas</option>
+            <option value="PENDIENTE,EN_REVISION">Pendientes y en revisión</option>
+            <option value="PENDIENTE">Pendientes</option>
+            <option value="EN_REVISION">En revisión</option>
+            <option value="APROBADO">Aprobadas</option>
+            <option value="RECHAZADO">Rechazadas</option>
+          </select>
+        </label>
+        <label>Actividad
+          <select class="form-input" [(ngModel)]="filtros.id_actividad" (ngModelChange)="cargarAlCambiarFiltro()">
+            <option value="">Todas</option>
+            @for (id of actividades; track id) {
+              <option [value]="id">{{ nombreActividad(id) }}</option>
+            }
+          </select>
+        </label>
+        <label>Carrera
+          <select class="form-input" [(ngModel)]="filtros.carrera" (ngModelChange)="cargarAlCambiarFiltro()">
+            <option value="">Todas</option>
+            @for (carrera of carreras; track carrera) {
+              <option [value]="carrera">{{ carrera }}</option>
+            }
+          </select>
+        </label>
+        <label>Desde
+          <input class="form-input" type="date" [(ngModel)]="filtros.desde" (ngModelChange)="cargarAlCambiarFiltro()">
+        </label>
+        <label>Hasta
+          <input class="form-input" type="date" [(ngModel)]="filtros.hasta" (ngModelChange)="cargarAlCambiarFiltro()">
+        </label>
+        <button class="secondary-button filter-clear" type="button" (click)="limpiarFiltros()">Limpiar filtros</button>
+      </div>
+
+      @if (errorSolicitudes) {
+        <p class="form-message error-message" role="alert">{{ errorSolicitudes }}</p>
+      }
+      @if (cargandoSolicitudes) {
+        <p class="loading-message" role="status">Cargando solicitudes...</p>
+      } @else if (solicitudes.length === 0) {
+        <p class="empty-message">No hay solicitudes con estos filtros</p>
+      } @else {
+        <div class="admin-table-scroll">
+          <table>
+            <thead><tr>
+              <th>N.º</th><th>Fecha</th><th>Alumno</th><th>Carrera</th><th>Actividad</th>
+              <th>Nombre o materia</th><th>Horas</th><th>CAE</th><th>Estado</th><th>Cargada por</th><th></th>
+            </tr></thead>
+            <tbody>
+              @for (item of solicitudes; track item.id_solicitud_cae) {
+                <tr>
+                  <td>{{ item.id_solicitud_cae }}</td>
+                  <td>{{ item.fecha_solicitud | fechaPy }}</td>
+                  <td><strong>{{ nombreCompleto(item) }}</strong><small>{{ item.solicitante_cedula }}</small></td>
+                  <td>{{ item.solicitante_carrera || item.carrera }}</td>
+                  <td>{{ nombreActividad(item.id_actividad) }}</td>
+                  <td>{{ item.materia || item.actividad_nombre || '—' }}</td>
+                  <td>{{ horas(item) }}</td>
+                  <td>{{ numero(item.creditos_calculados) }}</td>
+                  <td><span [class]="'status-chip ' + claseEstado(item.estado_solicitud)">{{ nombreEstado(item.estado_solicitud) }}</span></td>
+                  <td>{{ item.cargado_por_nombre || nombreCompleto(item) }} – {{ rol(item.cargado_por_rol || 'estudiante') }}</td>
+                  <td>
+                    <button [class]="['PENDIENTE','EN_REVISION'].includes(item.estado_solicitud) ? 'primary-button small-button' : 'secondary-button small-button'"
+                      type="button" (click)="abrirSolicitud(item)">
+                      {{ ['PENDIENTE','EN_REVISION'].includes(item.estado_solicitud) ? 'Revisar' : 'Ver' }}
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="admin-count">Mostrando {{ solicitudes.length }} solicitudes</p>
+      }
+    </section>
+  } @else {
+    <section class="panel admin-content">
+      <div class="admin-filters tracking-filters">
+        <label class="admin-search">
+          <span aria-hidden="true">⌕</span>
+          <input class="form-input" type="search" placeholder="Buscar alumno"
+            aria-label="Buscar alumno" [(ngModel)]="busquedaSeguimiento"
+            (ngModelChange)="alCambiarBusquedaSeguimiento()">
+        </label>
+        <label>Carrera
+          <select class="form-input" [(ngModel)]="carreraSeguimiento" (ngModelChange)="cargarSeguimiento()">
+            <option value="">Todas</option>
+            @for (carrera of carreras; track carrera) {
+              <option [value]="carrera">{{ carrera }}</option>
+            }
+          </select>
+        </label>
+        <label class="native-checkbox"><input type="checkbox" [(ngModel)]="soloPendientes"
+          (ngModelChange)="cargarSeguimiento()"> Solo alumnos con solicitudes pendientes</label>
+      </div>
+      @if (errorSeguimiento) {
+        <p class="form-message error-message" role="alert">{{ errorSeguimiento }}</p>
+      }
+      @if (cargandoSeguimiento) {
+        <p class="loading-message" role="status">Cargando seguimiento...</p>
+      } @else if (seguimiento.length === 0) {
+        <p class="empty-message">No hay alumnos que coincidan con estos filtros.</p>
+      } @else {
+        <div class="admin-table-scroll">
+          <table>
+            <thead><tr><th>Alumno</th><th>Cédula</th><th>Matrícula</th><th>Carrera</th><th>Progreso</th><th>%</th><th>Pendientes</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+              @for (alumno of seguimiento; track alumno.id_usuario) {
+                <tr>
+                  <td>{{ alumno.nombre }}</td><td>{{ alumno.nro_cedula }}</td><td>{{ alumno.codigo_matricula }}</td><td>{{ alumno.carrera }}</td>
+                  <td><div class="barra-progreso" role="progressbar" [attr.aria-label]="'Progreso de ' + alumno.nombre"
+                    [class.barra-progreso--cumplido]="alumno.cumplido"
+                    [attr.aria-valuenow]="alumno.porcentaje" aria-valuemin="0" aria-valuemax="100">
+                    <span class="barra-progreso__relleno" [class.barra-progreso__relleno--visible]="alumno.porcentaje > 0"
+                      [style.width.%]="alumno.porcentaje"></span>
+                  </div>{{ alumno.total_aprobado }} / 20</td>
+                  <td>{{ alumno.porcentaje }}%</td><td>{{ alumno.solicitudes_pendientes }}</td>
+                  <td><span [class]="'status-chip ' + (alumno.cumplido ? 'aprobado' : 'en-revision')">{{ alumno.cumplido ? 'Cumplido' : 'En curso' }}</span></td>
+                  <td><button class="secondary-button small-button" type="button" (click)="abrirDetalleAlumno(alumno)">Ver detalle</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</section>
+
+@if (modalAbierto) {
+  <div class="modal-backdrop" (click)="cerrarModal()">
+    <section #modal class="modal-card admin-modal" role="dialog" aria-modal="true" tabindex="-1"
+      aria-labelledby="admin-modal-title" (click)="$event.stopPropagation()">
+      <header class="admin-modal-heading">
+        <div><p class="eyebrow">{{ pestanaModalAlumno ? 'SEGUIMIENTO' : 'REVISIÓN' }}</p>
+          <h2 id="admin-modal-title">{{ pestanaModalAlumno ? alumnoDetalle?.nombre : (solicitud?.materia || solicitud?.actividad_nombre || 'Solicitud') }}</h2></div>
+        <button class="secondary-button small-button" type="button" aria-label="Cerrar" (click)="cerrarModal()">×</button>
+      </header>
+      @if (cargandoDetalle) {
+        <p class="loading-message" role="status">Cargando detalle...</p>
+      } @else if (errorDetalle) {
+        <p class="form-message error-message" role="alert">{{ errorDetalle }}</p>
+      } @else if (pestanaModalAlumno && alumnoDetalle) {
+        @if (progresoAlumno) {
+          <app-progreso-cae [progreso]="progresoAlumno" [reglas]="reglas" [solicitudes]="solicitudesAlumno" />
+        }
+        <section class="admin-detail-section">
+          <h3>Solicitudes</h3>
+          <div class="admin-table-scroll"><table><thead><tr><th>Fecha</th><th>Actividad</th><th>Estado</th><th></th></tr></thead>
+            <tbody>@for (item of solicitudesAlumno; track item.id_solicitud_cae) {
+              <tr><td>{{ item.fecha_solicitud | fechaPy }}</td><td>{{ item.materia || item.actividad_nombre }}</td>
+                <td><span [class]="'status-chip ' + claseEstado(item.estado_solicitud)">{{ nombreEstado(item.estado_solicitud) }}</span></td>
+                <td><button class="secondary-button small-button" type="button" (click)="abrirDesdeAlumno(item)">Revisar</button></td>
+              </tr>
+            }</tbody></table></div>
+        </section>
+      } @else if (solicitud) {
+        <section class="admin-detail-section">
+          <h3>Alumno</h3>
+          <dl class="admin-detail-grid">
+            <div><dt>Nombre</dt><dd>{{ nombreCompleto(solicitud) }}</dd></div>
+            <div><dt>Cédula</dt><dd>{{ solicitud.solicitante_cedula }}</dd></div>
+            <div><dt>Matrícula</dt><dd>{{ solicitud.solicitante_matricula }}</dd></div>
+            <div><dt>Carrera</dt><dd>{{ solicitud.solicitante_carrera || solicitud.carrera }}</dd></div>
+            <div><dt>Email</dt><dd>{{ solicitud.solicitante_email }}</dd></div>
+          </dl>
+          @if (progresoSeleccionado) {
+            <strong>{{ progresoSeleccionado.total_aprobado }} / 20 CAE · {{ progresoSeleccionado.porcentaje }}%</strong>
+            <div class="barra-progreso" role="progressbar" aria-label="Progreso del alumno"
+              [class.barra-progreso--cumplido]="progresoSeleccionado.porcentaje >= 100"
+              [attr.aria-valuenow]="progresoSeleccionado.porcentaje" aria-valuemin="0" aria-valuemax="100">
+              <span class="barra-progreso__relleno"
+                [class.barra-progreso__relleno--visible]="progresoSeleccionado.porcentaje > 0"
+                [style.width.%]="progresoSeleccionado.porcentaje"></span>
+            </div>
+            <p>En {{ nombreActividad(solicitud.id_actividad) }}: {{ numero(creditoActividad(solicitud.id_actividad)) }} / {{ numero(topeActividad(solicitud.id_actividad)) }} CAE</p>
+            @if (creditoActividad(solicitud.id_actividad) + solicitud.creditos_calculados > topeActividad(solicitud.id_actividad)) {
+              <p class="admin-warning">El alumno tiene {{ numero(creditoActividad(solicitud.id_actividad)) }} / {{ numero(topeActividad(solicitud.id_actividad)) }} CAE en esta actividad: si aprobás, solo se computarán {{ numero(creditosRestantes(solicitud.id_actividad)) }} CAE.</p>
+            }
+          } @else if (errorProgresoModal) {
+            <p class="form-message error-message" role="alert">{{ errorProgresoModal }}</p>
+          }
+        </section>
+        <section class="admin-detail-section">
+          <h3>Actividad</h3>
+          <dl class="admin-detail-grid">
+            <div><dt>Tipo</dt><dd>{{ nombreActividad(solicitud.id_actividad) }}</dd></div>
+            <div><dt>Nombre o materia</dt><dd>{{ solicitud.materia || solicitud.actividad_nombre }}</dd></div>
+            <div><dt>Fecha</dt><dd>{{ solicitud.fecha_actividad | fechaPy }}</dd></div>
+            <div><dt>Horas</dt><dd>{{ horas(solicitud) }}</dd></div>
+            @if (solicitud.organizador) { <div><dt>Organizador</dt><dd>{{ solicitud.organizador }}</dd></div> }
+            <div><dt>Carrera</dt><dd>{{ solicitud.carrera }}</dd></div>
+            <div><dt>Cálculo</dt><dd>{{ calcularFormula(solicitud) }}</dd></div>
+            <div><dt>Solicitud</dt><dd>{{ solicitud.fecha_solicitud | fechaPy }} {{ solicitud.hora_solicitud?.slice(0,5) }}</dd></div>
+            <div><dt>Cargada por</dt><dd>{{ solicitud.cargado_por_nombre }} – {{ rol(solicitud.cargado_por_rol) }}</dd></div>
+          </dl>
+        </section>
+        <section class="admin-detail-section">
+          <h3>Comprobantes</h3>
+          @if (errorDocumentos || errorAdjunto) {
+            <p class="form-message error-message" role="alert">{{ errorDocumentos || errorAdjunto }}</p>
+          } @else if (!documentos.length) { <p>El alumno no adjuntó comprobantes.</p> }
+          <ul class="admin-document-list">@for (doc of documentos; track doc.id_documento) {
+            <li><span>{{ doc.tipo_documento }}{{ doc.observaciones ? ' — ' + doc.observaciones : '' }}</span>
+              <span><button class="secondary-button small-button" type="button" (click)="verDocumento(doc.id_documento, true)" [disabled]="cargandoDocumento === doc.id_documento">Ver</button>
+                <button class="secondary-button small-button" type="button" (click)="verDocumento(doc.id_documento, false)" [disabled]="cargandoDocumento === doc.id_documento">Descargar</button></span>
+            </li>
+          }</ul>
+        </section>
+        <section class="admin-detail-section">
+          <h3>Historial</h3>
+          @if (errorHistorial) { <p class="form-message error-message" role="alert">{{ errorHistorial }}</p> }
+          @else if (!historial.length) { <p>No hay cambios registrados.</p> }
+          <ol class="admin-timeline">@for (cambio of historial; track $index) {
+            <li>{{ fechaHora(cambio) }} · {{ estadoHistorial(cambio.estado_anterior) }} → {{ nombreEstado(cambio.estado_nuevo) }} · {{ cambio.nombre_usuario }} – {{ rol(cambio.rol_usuario) }}{{ cambio.observacion ? ' · ' + cambio.observacion : '' }}</li>
+          }</ol>
+        </section>
+        <section class="admin-detail-section">
+          <h3>Decisión</h3>
+          @if (['APROBADO','RECHAZADO'].includes(solicitud.estado_solicitud)) {
+            <p><strong>{{ nombreEstado(solicitud.estado_solicitud) }}</strong>
+              · {{ solicitud.fecha_aprobacion_o_rechazo | fechaPy }}
+              · {{ solicitud.revisor_nombre }} – {{ rol(solicitud.revisor_rol) }}</p>
+            @if (solicitud.estado_solicitud === 'APROBADO') {
+              <p>CAE reconocidos: {{ numero(reconocido(solicitud)) }}
+                @if (solicitud.creditos_reconocidos != null && solicitud.creditos_reconocidos !== solicitud.creditos_calculados) {
+                  (calculados: {{ numero(solicitud.creditos_calculados) }})
+                }
+                CAE</p>
+              @if (solicitud.justificacion_ajuste) { <p>{{ solicitud.justificacion_ajuste }}</p> }
+            }
+            <p>{{ solicitud.observaciones }}</p>
+            @if (accionFormulario !== 'reabrir') {
+              <button class="secondary-button" type="button" (click)="seleccionarAccion('reabrir')">Reabrir solicitud</button>
+            }
+          }
+          @if (accionFormulario === 'aprobar') {
+            <form (ngSubmit)="confirmarAccion()">
+              <label>Créditos a reconocer<input class="form-input" type="number" min="0" step="0.1" [max]="topeParaSolicitud(solicitud.id_actividad)" [(ngModel)]="creditosAprobacion" name="creditos"></label>
+              @if (+creditosAprobacion !== solicitud.creditos_calculados) {
+                <label>Justificación (Art. 7) <span>(obligatoria)</span><textarea class="form-input" maxlength="256" [(ngModel)]="justificacionAjuste" name="justificacion"></textarea><small>{{ justificacionAjuste.length }}/256</small></label>
+              }
+              <label>Observación (opcional)<textarea class="form-input" maxlength="256" [(ngModel)]="observacionAprobacion" name="observacionAprobacion"></textarea></label>
+              <div class="admin-actions"><button class="primary-button small-button" type="submit" [disabled]="enviando">Confirmar aprobación</button><button class="secondary-button small-button" type="button" (click)="cancelarAccion()">Cancelar</button></div>
+            </form>
+          } @else if (accionFormulario === 'rechazar' || accionFormulario === 'reabrir') {
+            @if (accionFormulario === 'reabrir') { <p>La solicitud volverá a En revisión. Si estaba aprobada, sus créditos dejarán de contar para el alumno hasta que se vuelva a decidir.</p> }
+            <form (ngSubmit)="confirmarAccion()">
+              <label>{{ accionFormulario === 'reabrir' ? 'Motivo de la reapertura' : 'Motivo del rechazo' }}
+                <textarea class="form-input" maxlength="256" required [(ngModel)]="motivo" name="motivo"></textarea>
+                <small>{{ motivo.length }}/256</small>
+              </label>
+              <div class="admin-actions"><button class="primary-button small-button" type="submit" [disabled]="enviando">{{ accionFormulario === 'reabrir' ? 'Confirmar reapertura' : 'Confirmar rechazo' }}</button><button class="secondary-button small-button" type="button" (click)="cancelarAccion()">Cancelar</button></div>
+            </form>
+          } @else if (['PENDIENTE','EN_REVISION'].includes(solicitud.estado_solicitud)) {
+            <div class="admin-actions">
+              @if (solicitud.estado_solicitud === 'PENDIENTE') {
+                <button class="secondary-button small-button" type="button" (click)="cambiarEstadoDirecto('EN_REVISION')" [disabled]="enviando">Marcar en revisión</button>
+              } @else {
+                <button class="secondary-button small-button" type="button" (click)="cambiarEstadoDirecto('PENDIENTE')" [disabled]="enviando">Dejar en pendiente</button>
+              }
+              <button class="primary-button small-button" type="button" (click)="seleccionarAccion('aprobar')">Aprobar</button>
+              <button class="danger-button small-button" type="button" (click)="seleccionarAccion('rechazar')">Rechazar</button>
+            </div>
+          }
+          @if (errorAccion) { <p class="form-message error-message" role="alert">{{ errorAccion }}</p> }
+          @if (mensajeExito) {
+            <p class="form-message success-message" role="status">{{ mensajeExito }}</p>
+            @if (avisoSiguiente) {
+              <span>{{ avisoSiguiente }}</span>
+            } @else {
+              <button class="secondary-button small-button" type="button" (click)="siguientePendiente()">Siguiente pendiente →</button>
+            }
+          }
+        </section>
+      }
+    </section>
+  </div>
+}

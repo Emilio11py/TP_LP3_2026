@@ -52,6 +52,18 @@ func main() {
 	if err := services.AsegurarEsquemaSolicitudes(context.Background(), db); err != nil {
 		log.Fatal(err)
 	}
+	if err := services.AsegurarEsquemaPanelAdministrativo(context.Background(), db); err != nil {
+		log.Fatal(err)
+	}
+	conteos, err := services.ContarDatosBase(context.Background(), db)
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf(
+		"Datos: usuarios=%d, registros_pendientes=%d, solicitudes=%d, detalles=%d, documentos=%d, historial=%d",
+		conteos.Usuarios, conteos.RegistrosPendientes, conteos.Solicitudes,
+		conteos.Detalles, conteos.Documentos, conteos.Historial,
+	)
 
 	server := &http.Server{
 		Addr:              ":" + strings.TrimPrefix(obtenerValorDeEntornoOPredeterminado("PORT", "8080"), ":"),

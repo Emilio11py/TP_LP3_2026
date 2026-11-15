@@ -111,118 +111,8 @@
           <p class="form-message error-message" role="alert">{{ errorProgreso }}</p>
         </section>
       } @else if (progreso) {
-        <section class="panel progress-summary">
-          <p class="eyebrow">RESUMEN GENERAL</p>
-          <h2>{{ progreso.total_aprobado }} / {{ progreso.meta }} CAE</h2>
-          <div class="summary-progress-copy">
-            @if (progreso.total_aprobado >= progreso.meta) {
-              <p class="requirement-met" role="status">Requisito de 20 CAE cumplido</p>
-            } @else if (puedeAcceder && !esRevisor) {
-              <p>Te faltan {{ progreso.faltan }} CAE para completar el requisito</p>
-            }
-            <strong>{{ porcentajeProgreso }}%</strong>
-          </div>
-          <div
-            class="progress-track"
-            role="progressbar"
-            aria-label="Progreso de créditos aprobados"
-            [attr.aria-valuenow]="porcentajeProgreso"
-            aria-valuemin="0"
-            aria-valuemax="100"
-          >
-            <span [style.width.%]="porcentajeProgreso"></span>
-          </div>
-          <p class="summary-status">
-            <span class="pending-text">Pendientes: {{ pendienteEntero() }} CAE</span>
-            <span aria-hidden="true">·</span>
-            <span class="approved-text">Aceptados: {{ aceptadoEntero() }} CAE</span>
-            <span aria-hidden="true">·</span>
-            <span class="rejected-text">Rechazados: {{ rechazadoEntero() }} CAE</span>
-          </p>
-        </section>
-
-        <section class="panel" aria-labelledby="credits-title">
-          <p class="eyebrow">AVANCE POR CATEGORÍA</p>
-          <h2 id="credits-title">Créditos por actividad</h2>
-          <div class="activity-grid">
-            @for (regla of reglas; track regla.id_actividad) {
-              @let actividad = obtenerActividad(regla.id_actividad);
-              <article class="activity-credit">
-                <h3>{{ regla.nombre }}</h3>
-                <strong
-                  >{{ formatearCAE(actividad.computable) }} /
-                  {{ formatearCAE(regla.tope_acumulado) }} CAE</strong
-                >
-                <span class="activity-percentage">{{ porcentajeActividad(regla.id_actividad) }}%</span>
-                <div
-                  class="mini-progress"
-                  role="progressbar"
-                  [attr.aria-label]="'Progreso de ' + regla.nombre"
-                  [attr.aria-valuenow]="porcentajeActividad(regla.id_actividad)"
-                  aria-valuemin="0"
-                  aria-valuemax="100"
-                >
-                  <span [style.width.%]="porcentajeActividad(regla.id_actividad)"></span>
-                </div>
-                @if (actividad.pendiente > 0) {
-                  <span class="activity-pending">
-                    Pendiente: {{ formatearCAE(actividad.pendiente) }} CAE
-                  </span>
-                }
-              </article>
-            }
-          </div>
-        </section>
-
-        <section class="panel" aria-labelledby="history-title">
-          <p class="eyebrow">SOLICITUDES APROBADAS</p>
-          <h2 id="history-title">Historial de créditos</h2>
-          @if (cargandoSolicitudes) {
-            <p class="loading-message" role="status">Cargando historial...</p>
-          } @else if (errorSolicitudes) {
-            <p class="form-message error-message" role="alert">{{ errorSolicitudes }}</p>
-          } @else if (historialAprobado.length === 0) {
-            <p class="empty-message">
-              Todavía no tienes solicitudes aprobadas. Cuando una sea aprobada, aparecerá aquí.
-            </p>
-          } @else {
-            <div class="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Fecha de aprobación</th>
-                    <th>Actividad</th>
-                    <th>Nombre o materia</th>
-                    <th>Horas</th>
-                    <th>CAE reconocidos</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (solicitud of historialAprobado; track solicitud.id_solicitud_cae) {
-                    <tr>
-                      <td>{{ solicitud.fecha_aprobacion_o_rechazo | fechaPy }}</td>
-                      <td>
-                        {{
-                          obtenerActividad(solicitud.id_actividad).nombre ||
-                            solicitud.actividad_nombre
-                        }}
-                      </td>
-                      <td>{{ solicitud.materia || solicitud.actividad_nombre }}</td>
-                      <td>{{ formatearCAE(horasSolicitud(solicitud)) }}</td>
-                      <td>{{ formatearCAE(creditosReconocidos(solicitud)) }}</td>
-                    </tr>
-                  }
-                </tbody>
-                <tfoot>
-                  <tr>
-                    <th colspan="4">Total reconocido</th>
-                    <th>{{ formatearCAE(totalHistorial()) }} CAE</th>
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          }
-        </section>
+        <app-progreso-cae [progreso]="progreso" [reglas]="reglas" [solicitudes]="solicitudes"
+          [cargandoSolicitudes]="cargandoSolicitudes" [errorSolicitudes]="errorSolicitudes" />
       }
     </section>
   } @else if (puedeAcceder && !esRevisor && pestana === 'solicitudes') {
@@ -243,6 +133,7 @@
             <select class="filter-select" id="estado-filtro" name="filtroEstado" [(ngModel)]="filtro">
               <option value="TODAS">Todas</option>
               <option value="PENDIENTE">Pendientes</option>
+              <option value="EN_REVISION">En revisión</option>
               <option value="APROBADO">Aprobadas</option>
               <option value="RECHAZADO">Rechazadas</option>
             </select>
@@ -352,6 +243,16 @@
                 <dt>CAE estimados</dt>
                 <dd>{{ formatearCAE(solicitudDetalle.creditos_calculados) }}</dd>
               </div>
+              @if (solicitudDetalle.estado_solicitud === 'APROBADO' && solicitudDetalle.creditos_reconocidos != null && solicitudDetalle.creditos_reconocidos !== solicitudDetalle.creditos_calculados) {
+                <div>
+                  <dt>CAE reconocidos</dt>
+                  <dd>{{ formatearCAE(solicitudDetalle.creditos_reconocidos) }} (calculados: {{ formatearCAE(solicitudDetalle.creditos_calculados) }})</dd>
+                </div>
+                <div class="detail-wide">
+                  <dt>Justificación del ajuste</dt>
+                  <dd>{{ solicitudDetalle.justificacion_ajuste }}</dd>
+                </div>
+              }
               <div>
                 <dt>Carrera</dt>
                 <dd>{{ solicitudDetalle.carrera || '—' }}</dd>
@@ -421,6 +322,14 @@
                         class="secondary-button small-button"
                         type="button"
                         [disabled]="descargandoDocumento === documento.id_documento"
+                        (click)="verDocumento(documento)"
+                      >
+                        Ver
+                      </button>
+                      <button
+                        class="secondary-button small-button"
+                        type="button"
+                        [disabled]="descargandoDocumento === documento.id_documento"
                         (click)="descargarDocumento(documento)"
                       >
                         {{
@@ -432,6 +341,23 @@
                     </li>
                   }
                 </ul>
+              }
+            </div>
+            <div class="document-list">
+              <h3>Historial de cambios</h3>
+              @if (historialDetalle.length === 0) {
+                <p>No hay cambios registrados.</p>
+              } @else {
+                <ol class="request-history">
+                  @for (cambio of historialDetalle; track $index) {
+                    <li>
+                      {{ cambio.fecha_hora | fechaPy }} ·
+                      {{ cambio.estado_anterior ? nombreEstado(cambio.estado_anterior) : 'Solicitud creada' }}
+                      → {{ nombreEstado(cambio.estado_nuevo) }} · {{ cambio.nombre_usuario }} –
+                      {{ nombreRol(cambio.rol_usuario) }}{{ cambio.observacion ? ' · ' + cambio.observacion : '' }}
+                    </li>
+                  }
+                </ol>
               }
             </div>
           }

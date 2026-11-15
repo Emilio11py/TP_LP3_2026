@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"tp-backend/internal/services"
 )
@@ -108,7 +109,7 @@ func TestCicloDeVidaSolicitud(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.Write([]byte("documento de prueba")); err != nil {
+	if _, err := file.Write([]byte("%PDF-1.4\ncontenido de prueba")); err != nil {
 		t.Fatal(err)
 	}
 	if err := form.Close(); err != nil {
@@ -136,8 +137,17 @@ func TestCicloDeVidaSolicitud(t *testing.T) {
 		t.Fatalf("invalid upload response: %v", err)
 	}
 	download := realizarPeticionDePrueba(handler, http.MethodGet, "/api/documentos/"+numeroComoTextoJSON(uploaded.ID), iniciarSesion.Token, "", "")
-	if download.Code != http.StatusOK || download.Body.String() != "documento de prueba" {
+	if download.Code != http.StatusOK || download.Body.String() != "%PDF-1.4\ncontenido de prueba" {
 		t.Fatalf("download response = %d, %q", download.Code, download.Body.String())
+	}
+	preview := realizarPeticionDePrueba(
+		handler, http.MethodGet, "/api/documentos/"+numeroComoTextoJSON(uploaded.ID)+"?ver=1",
+		iniciarSesion.Token, "", "",
+	)
+	if preview.Code != http.StatusOK || !strings.HasPrefix(preview.Header().Get("Content-Type"), "application/pdf") ||
+		!strings.HasPrefix(preview.Header().Get("Content-Disposition"), "inline") ||
+		preview.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("preview headers = %d, %v", preview.Code, preview.Header())
 	}
 
 	reviewerLogin := realizarPeticionDePrueba(handler, http.MethodPost, "/api/auth/login", "", `{"email":"reviewer@example.test","contrasenha":"reviewer-password"}`, "")
@@ -181,6 +191,11 @@ func TestNuevaSolicitudApareceComoPendienteEnProgreso(t *testing.T) {
 	}
 	var progreso struct {
 		Pendientes  float64 `json:"pendientes_estimado"`
+		Solicitudes struct {
+			Pendientes int `json:"pendientes"`
+			EnRevision int `json:"en_revision"`
+			Total      int `json:"total"`
+		} `json:"solicitudes"`
 		Actividades []struct {
 			ID        int     `json:"id_actividad"`
 			Pendiente float64 `json:"pendiente"`
@@ -191,6 +206,10 @@ func TestNuevaSolicitudApareceComoPendienteEnProgreso(t *testing.T) {
 	}
 	if progreso.Pendientes != 2.5 {
 		t.Fatalf("pendientes estimados = %v, se esperaba 2.5", progreso.Pendientes)
+	}
+	if progreso.Solicitudes.Pendientes != 1 || progreso.Solicitudes.EnRevision != 0 ||
+		progreso.Solicitudes.Total != 1 {
+		t.Fatalf("conteo de solicitudes = %+v", progreso.Solicitudes)
 	}
 	for _, actividad := range progreso.Actividades {
 		if actividad.ID == 2 {
@@ -219,6 +238,230 @@ func TestProgresoCalculaSolicitudesAntiguasSinCreditos(t *testing.T) {
 	if progresoResponse.Code != http.StatusOK || !strings.Contains(progresoResponse.Body.String(), `"pendientes_estimado":2`) {
 		t.Fatalf("progreso de solicitud antigua = %d, %s", progresoResponse.Code, progresoResponse.Body.String())
 	}
+}
+
+func TestCambiosEstadoReaperturaYCreditosReconocidos(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	alumno := iniciarSesionDePrueba(t, handler, "student@example.test", "student-password")
+	revisor := iniciarSesionDePrueba(t, handler, "reviewer@example.test", "reviewer-password")
+	id := crearSolicitudDePrueba(t, handler, alumno, 2, "Curso ajustado", "2026-10-20", 32, "")
+	path := "/api/solicitudes/" + numeroComoTextoJSON(id) + "/estado"
+
+	denegada := realizarPeticionDePrueba(handler, http.MethodPatch, path, alumno,
+		`{"estado":"EN_REVISION"}`, "")
+	if denegada.Code != http.StatusForbidden {
+		t.Fatalf("cambio de estado por alumno = %d, se esperaba 403", denegada.Code)
+	}
+	for _, estado := range []string{"EN_REVISION", "PENDIENTE", "EN_REVISION"} {
+		respuesta := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+			`{"estado":"`+estado+`"}`, "")
+		if respuesta.Code != http.StatusOK {
+			t.Fatalf("cambio a %s = %d, %s", estado, respuesta.Code, respuesta.Body.String())
+		}
+	}
+	ajusteIncompleto := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"APROBADO","creditos_reconocidos":1.5}`, "")
+	if ajusteIncompleto.Code != http.StatusBadRequest {
+		t.Fatalf("aprobación sin justificación = %d, se esperaba 400", ajusteIncompleto.Code)
+	}
+	aprobacion := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"APROBADO","creditos_reconocidos":1.59,"justificacion_ajuste":"Ajuste Art. 7"}`, "")
+	if aprobacion.Code != http.StatusOK || !strings.Contains(aprobacion.Body.String(), `"creditos_reconocidos":1.5`) {
+		t.Fatalf("aprobación ajustada = %d, %s", aprobacion.Code, aprobacion.Body.String())
+	}
+	directa := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"RECHAZADO","observaciones":"Cambio directo"}`, "")
+	if directa.Code != http.StatusConflict {
+		t.Fatalf("transición directa aprobada a rechazada = %d, se esperaba 409", directa.Code)
+	}
+	sinMotivo := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"EN_REVISION"}`, "")
+	if sinMotivo.Code != http.StatusBadRequest {
+		t.Fatalf("reapertura sin motivo = %d, se esperaba 400", sinMotivo.Code)
+	}
+	reabierta := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"EN_REVISION","observaciones":"Aprobada por error"}`, "")
+	if reabierta.Code != http.StatusOK || !strings.Contains(reabierta.Body.String(), `"estado_solicitud":"EN_REVISION"`) {
+		t.Fatalf("reapertura = %d, %s", reabierta.Code, reabierta.Body.String())
+	}
+	var estado string
+	var fecha, reconocido sql.NullString
+	var revisorID sql.NullInt64
+	if err := db.QueryRow(`
+		SELECT s.ESTADO_SOLICITUD, s.FECHA_APROBACION_O_RECHAZO,
+		       s.ID_USUARIO_APRUEBA_O_RECHAZA, d.CREDITOS_RECONOCIDOS
+		FROM SOLICITUDES_CAES s JOIN DETALLE_SOLICITUDES_CAES d
+		  ON d.ID_SOLICITUD_CAE = s.ID_SOLICITUD_CAE
+		WHERE s.ID_SOLICITUD_CAE = ?
+	`, id).Scan(&estado, &fecha, &revisorID, &reconocido); err != nil {
+		t.Fatal(err)
+	}
+	if estado != "EN_REVISION" || fecha.Valid || revisorID.Valid || reconocido.Valid {
+		t.Fatalf("datos no limpiados al reabrir: %q, %v, %v, %v", estado, fecha, revisorID, reconocido)
+	}
+	progreso := realizarPeticionDePrueba(handler, http.MethodGet, "/api/progreso", alumno, "", "")
+	if progreso.Code != http.StatusOK ||
+		!strings.Contains(progreso.Body.String(), `"total_aprobado":0`) ||
+		!strings.Contains(progreso.Body.String(), `"pendientes":0,"en_revision":1`) {
+		t.Fatalf("créditos después de reapertura = %d, %s", progreso.Code, progreso.Body.String())
+	}
+	rechazoSinMotivo := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"RECHAZADO"}`, "")
+	if rechazoSinMotivo.Code != http.StatusBadRequest {
+		t.Fatalf("rechazo sin observación = %d, se esperaba 400", rechazoSinMotivo.Code)
+	}
+	rechazo := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"RECHAZADO","observaciones":"Falta documentación"}`, "")
+	if rechazo.Code != http.StatusOK {
+		t.Fatalf("rechazo con motivo = %d, %s", rechazo.Code, rechazo.Body.String())
+	}
+	reaperturaRechazada := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"EN_REVISION","observaciones":"Se rechazó por error"}`, "")
+	if reaperturaRechazada.Code != http.StatusOK {
+		t.Fatalf("reabrir rechazo = %d, %s", reaperturaRechazada.Code, reaperturaRechazada.Body.String())
+	}
+	aprobacionFinal := realizarPeticionDePrueba(handler, http.MethodPatch, path, revisor,
+		`{"estado":"APROBADO"}`, "")
+	if aprobacionFinal.Code != http.StatusOK ||
+		!strings.Contains(aprobacionFinal.Body.String(), `"creditos_reconocidos":2`) {
+		t.Fatalf("aprobación final = %d, %s", aprobacionFinal.Code, aprobacionFinal.Body.String())
+	}
+	historial := realizarPeticionDePrueba(
+		handler, http.MethodGet, "/api/solicitudes/"+numeroComoTextoJSON(id)+"/historial", alumno, "", "",
+	)
+	if historial.Code != http.StatusOK ||
+		!strings.Contains(historial.Body.String(), `"observacion":"Aprobada por error"`) ||
+		!strings.Contains(historial.Body.String(), `"nombre_usuario":"Revisor Uno"`) ||
+		!strings.Contains(historial.Body.String(), `"rol_usuario":"dir_academica"`) {
+		t.Fatalf("historial visible para el alumno = %d, %s", historial.Code, historial.Body.String())
+	}
+	var cantidadHistorial int
+	if err := db.QueryRow(
+		"SELECT COUNT(*) FROM HISTORIAL_SOLICITUDES_CAES WHERE ID_SOLICITUD_CAE = ?", id,
+	).Scan(&cantidadHistorial); err != nil {
+		t.Fatal(err)
+	}
+	if cantidadHistorial != 9 {
+		t.Fatalf("cambios históricos = %d, se esperaban 9", cantidadHistorial)
+	}
+}
+
+func TestAprobacionRechazaActividadDuplicada(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	alumno := iniciarSesionDePrueba(t, handler, "student@example.test", "student-password")
+	revisor := iniciarSesionDePrueba(t, handler, "reviewer@example.test", "reviewer-password")
+	primera := crearSolicitudDePrueba(t, handler, alumno, 2, "Curso duplicado", "2026-10-20", 32, "")
+	segunda := crearSolicitudDePrueba(t, handler, alumno, 2, "Curso duplicado", "2026-10-21", 32, "")
+	if _, err := db.Exec(`
+		UPDATE DETALLE_SOLICITUDES_CAES SET FECHA_ACTIVIDAD = '2026-10-20'
+		WHERE ID_SOLICITUD_CAE = ?
+	`, segunda); err != nil {
+		t.Fatal(err)
+	}
+	aprobar := func(id int64) *httptest.ResponseRecorder {
+		return realizarPeticionDePrueba(handler, http.MethodPatch,
+			"/api/solicitudes/"+numeroComoTextoJSON(id)+"/estado", revisor,
+			`{"estado":"APROBADO"}`, "")
+	}
+	if respuesta := aprobar(primera); respuesta.Code != http.StatusOK {
+		t.Fatalf("primera aprobación = %d, %s", respuesta.Code, respuesta.Body.String())
+	}
+	if respuesta := aprobar(segunda); respuesta.Code != http.StatusConflict ||
+		!strings.Contains(respuesta.Body.String(), "Esta actividad ya fue reconocida") {
+		t.Fatalf("actividad duplicada = %d, %s", respuesta.Code, respuesta.Body.String())
+	}
+}
+
+func TestEndpointsAdministrativosResumenSeguimientoYFiltros(t *testing.T) {
+	db := crearBaseDeDatosDePrueba(t)
+	handler := CrearEnrutador(db, "http://localhost:4200")
+	alumnoUno := iniciarSesionDePrueba(t, handler, "student@example.test", "student-password")
+	alumnoDos := iniciarSesionDePrueba(t, handler, "other@example.test", "other-password")
+	revisor := iniciarSesionDePrueba(t, handler, "reviewer@example.test", "reviewer-password")
+	pendiente := crearSolicitudDePrueba(t, handler, alumnoUno, 2, "Curso uno", "2026-10-20", 32, "")
+	enRevision := crearSolicitudDePrueba(t, handler, alumnoDos, 5, "Pasantía dos", "2026-10-21", 96, "")
+	marcar := realizarPeticionDePrueba(handler, http.MethodPatch,
+		"/api/solicitudes/"+numeroComoTextoJSON(enRevision)+"/estado", revisor,
+		`{"estado":"EN_REVISION"}`, "")
+	if marcar.Code != http.StatusOK {
+		t.Fatalf("marcar en revisión = %d, %s", marcar.Code, marcar.Body.String())
+	}
+
+	resumen := realizarPeticionDePrueba(handler, http.MethodGet, "/api/admin/resumen", revisor, "", "")
+	if resumen.Code != http.StatusOK ||
+		!strings.Contains(resumen.Body.String(), `"pendientes":1`) ||
+		!strings.Contains(resumen.Body.String(), `"en_revision":1`) ||
+		!strings.Contains(resumen.Body.String(), `"alumnos_activos":2`) {
+		t.Fatalf("resumen administrativo = %d, %s", resumen.Code, resumen.Body.String())
+	}
+	seguimiento := realizarPeticionDePrueba(handler, http.MethodGet,
+		"/api/admin/seguimiento?buscar=1002&solo_pendientes=1", revisor, "", "")
+	if seguimiento.Code != http.StatusOK ||
+		!strings.Contains(seguimiento.Body.String(), `"nro_cedula":1002`) ||
+		!strings.Contains(seguimiento.Body.String(), `"solicitudes_pendientes":1`) ||
+		strings.Contains(seguimiento.Body.String(), `"nro_cedula":1001`) {
+		t.Fatalf("seguimiento por cédula = %d, %s", seguimiento.Code, seguimiento.Body.String())
+	}
+	listado := realizarPeticionDePrueba(handler, http.MethodGet,
+		"/api/solicitudes?estado=PENDIENTE&buscar=Estudiante%20Uno&id_actividad=2&carrera=Ing.%20Inform%C3%A1tica&desde="+time.Now().Format("2006-01-02")+"&hasta="+time.Now().Format("2006-01-02"),
+		revisor, "", "")
+	if listado.Code != http.StatusOK ||
+		!strings.Contains(listado.Body.String(), `"id_solicitud_cae":`+numeroComoTextoJSON(pendiente)) ||
+		!strings.Contains(listado.Body.String(), `"solicitante_cedula":1001`) ||
+		!strings.Contains(listado.Body.String(), `"solicitante_matricula":"A001"`) {
+		t.Fatalf("filtros de solicitudes = %d, %s", listado.Code, listado.Body.String())
+	}
+	filtroEstudiante := realizarPeticionDePrueba(handler, http.MethodGet,
+		"/api/solicitudes?buscar=1002&id_usuario=2&estado=EN_REVISION", alumnoUno, "", "")
+	if filtroEstudiante.Code != http.StatusOK || strings.TrimSpace(filtroEstudiante.Body.String()) != "[]" {
+		t.Fatalf("filtros del alumno alteraron el alcance: %d, %s", filtroEstudiante.Code, filtroEstudiante.Body.String())
+	}
+	for _, endpoint := range []string{"/api/admin/resumen", "/api/admin/seguimiento"} {
+		respuesta := realizarPeticionDePrueba(handler, http.MethodGet, endpoint, alumnoUno, "", "")
+		if respuesta.Code != http.StatusForbidden {
+			t.Fatalf("%s para estudiante = %d, se esperaba 403", endpoint, respuesta.Code)
+		}
+	}
+	fechaInvalida := realizarPeticionDePrueba(handler, http.MethodGet,
+		"/api/solicitudes?desde=14-11-2026", revisor, "", "")
+	if fechaInvalida.Code != http.StatusBadRequest {
+		t.Fatalf("fecha de filtro inválida = %d, se esperaba 400", fechaInvalida.Code)
+	}
+}
+
+func crearSolicitudDePrueba(
+	t *testing.T,
+	handler http.Handler,
+	token string,
+	idActividad int,
+	nombre string,
+	fecha string,
+	horas int,
+	idUsuario string,
+) int64 {
+	t.Helper()
+	destinatario := ""
+	if idUsuario != "" {
+		destinatario = `,"id_usuario_solicitante":` + idUsuario
+	}
+	body := `{"id_actividad":` + strconv.Itoa(idActividad) +
+		`,"fecha_actividad":"` + fecha +
+		`","nombre_actividad":"` + nombre +
+		`","horas":` + strconv.Itoa(horas) +
+		`,"carrera":"Ing. Informática"` + destinatario + `}`
+	respuesta := realizarPeticionDePrueba(handler, http.MethodPost, "/api/solicitudes", token, body, "")
+	if respuesta.Code != http.StatusCreated {
+		t.Fatalf("crear solicitud de prueba = %d, %s", respuesta.Code, respuesta.Body.String())
+	}
+	var creada struct {
+		ID int64 `json:"id_solicitud_cae"`
+	}
+	if err := json.Unmarshal(respuesta.Body.Bytes(), &creada); err != nil {
+		t.Fatal(err)
+	}
+	return creada.ID
 }
 
 // TestAutenticacionYCORS verifica el acceso, las credenciales y los orígenes permitidos.
@@ -760,6 +1003,9 @@ func crearBaseDeDatosDePrueba(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	if err := services.AsegurarEsquemaSolicitudes(t.Context(), db); err != nil {
+		t.Fatal(err)
+	}
+	if err := services.AsegurarEsquemaPanelAdministrativo(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
 	return db

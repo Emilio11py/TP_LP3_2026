@@ -97,14 +97,7 @@
       } @else if (seccion === 'estudiante') {
         <app-panel-estudiante />
       } @else if (seccion === 'administrativo' && esAdministrativo) {
-        <section class="panel feature-panel">
-          <p class="eyebrow">GESTIÓN DEL SISTEMA</p>
-          <h1>Panel Administrativo</h1>
-          <p>Este espacio estará destinado a la revisión y administración de solicitudes.</p>
-          <p class="coming-soon">
-            Las funciones administrativas se agregarán en la siguiente etapa.
-          </p>
-        </section>
+        <app-panel-administrativo />
       } @else if (seccion === 'gestion-usuarios' && esAdministrativo) {
         <app-gestion-usuarios />
       }

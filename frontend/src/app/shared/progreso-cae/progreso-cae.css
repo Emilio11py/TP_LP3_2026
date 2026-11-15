@@ -1,0 +1,28 @@
+:host { display: grid; min-width: 0; gap: 18px; }
+:host > section { min-width: 0; }
+.activity-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.activity-credit { display: grid; gap: 8px; padding: 12px; border: 1px solid #e4edf4; border-radius: 8px; background: #f6faff; }
+.activity-credit h3 { margin: 0; color: #35566e; font-size: 14px; }
+.activity-credit strong { color: #173d5e; font-size: 13px; }
+.activity-percentage { color: #71869a; font-size: 12px; }
+.activity-pending { color: #8a5a00; font-size: 12px; }
+.summary-status { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; color: #71869a; font-size: 13px; }
+.summary-progress-copy { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 8px; color: #35566e; font-size: 14px; }
+.summary-progress-copy p { margin: 0; }
+.summary-progress-copy strong { color: #126eae; }
+.progress-summary h2 { margin: 0; color: #173d5e; font-size: clamp(28px, 4vw, 38px); }
+.progress-summary .barra-progreso { margin: 12px 0; }
+.pending-text { color: #8a5a00; }
+.approved-text { color: #246b43; }
+.rejected-text { color: #a63731; }
+.revision-count { margin-left: 4px; color: #71869a; font-size: 11px; }
+.requirement-met { color: #246b43 !important; font-weight: 700; }
+.table-scroll { width: 100%; min-width: 0; margin-top: 14px; overflow-x: auto; }
+:host table { width: 100%; min-width: 640px; border-collapse: collapse; color: #35566e; font-size: 12px; }
+:host th, :host td { padding: 10px 12px; border-bottom: 1px solid #e4edf4; text-align: left; vertical-align: top; white-space: normal; }
+:host th { border-bottom-color: #d7e6f0; color: #638096; background: #f5faff; font-size: 11px; font-weight: 700; }
+:host th:nth-child(4), :host td:nth-child(4), :host th:nth-child(5), :host td:nth-child(5) { text-align: right; }
+:host tfoot th { border-top: 1px solid #d7e6f0; border-bottom: 0; color: #173d5e; background: #f5faff; font-weight: 700; }
+:host tfoot th:first-child { text-align: right; }
+:host tfoot th:last-child { text-align: right; }
+@media (max-width: 520px) { :host { gap: 12px; } .activity-grid { grid-template-columns: 1fr; } }

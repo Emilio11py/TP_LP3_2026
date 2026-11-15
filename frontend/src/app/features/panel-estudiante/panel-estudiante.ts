@@ -13,11 +13,13 @@ import { TimeoutError, finalize, forkJoin, timeout } from 'rxjs';
 import { ActualizacionService } from '../../core/actualizacion.service';
 import { AuthService } from '../../core/auth.service';
 import { FechaPyPipe } from '../../shared/fecha-py.pipe';
+import { ProgresoCAEView } from '../../shared/progreso-cae/progreso-cae';
 import { nombreRol as traducirRol } from '../../shared/rol';
 import {
   DatosSolicitud,
   DocumentoSolicitud,
   EstudianteCAE,
+  HistorialSolicitud,
   ProgresoActividad,
   ProgresoCAE,
   ReglaActividad,
@@ -37,7 +39,7 @@ interface VistaPreviaCAE {
 }
 
 @Component({
-  imports: [FechaPyPipe, FormsModule],
+  imports: [FechaPyPipe, ProgresoCAEView, FormsModule],
   selector: 'app-panel-estudiante',
   styleUrl: './panel-estudiante.css',
   templateUrl: './panel-estudiante.html',
@@ -70,6 +72,7 @@ export class PanelEstudiante implements OnInit {
   protected errorEstudiantes = '';
   protected reglas: ReglaActividad[] = [];
   protected documentos: DocumentoSolicitud[] = [];
+  protected historialDetalle: HistorialSolicitud[] = [];
   protected solicitudDetalle: SolicitudCAE | null = null;
   protected actividadSeleccionada: ReglaActividad | null = null;
   protected archivo: File | null = null;
@@ -593,15 +596,20 @@ export class PanelEstudiante implements OnInit {
   }
 
   protected pendienteEntero(): number {
-    return Math.trunc(this.progreso?.pendientes_estimado ?? 0);
+    return (this.progreso?.solicitudes.pendientes ?? 0) +
+      (this.progreso?.solicitudes.en_revision ?? 0);
   }
 
   protected aceptadoEntero(): number {
-    return Math.trunc(this.progreso?.total_aprobado ?? 0);
+    return this.progreso?.solicitudes.aprobadas ?? 0;
   }
 
   protected rechazadoEntero(): number {
-    return Math.trunc(this.progreso?.rechazado_estimado ?? 0);
+    return this.progreso?.solicitudes.rechazadas ?? 0;
+  }
+
+  protected enRevisionEntero(): number {
+    return this.progreso?.solicitudes.en_revision ?? 0;
   }
 
   protected get porcentajeProgreso(): number {
@@ -609,6 +617,9 @@ export class PanelEstudiante implements OnInit {
   }
 
   protected creditosReconocidos(solicitud: SolicitudCAE): number {
+    if (solicitud.creditos_reconocidos != null) {
+      return solicitud.creditos_reconocidos;
+    }
     const tope =
       this.reglas.find((regla) => regla.id_actividad === solicitud.id_actividad)?.tope_acumulado ??
       Infinity;
@@ -756,6 +767,9 @@ export class PanelEstudiante implements OnInit {
       documentos: this.solicitudesService
         .documentos(solicitud.id_solicitud_cae)
         .pipe(timeout({ first: 15000 })),
+      historial: this.solicitudesService
+        .historial(solicitud.id_solicitud_cae)
+        .pipe(timeout({ first: 15000 })),
     })
       .pipe(
         finalize(() => {
@@ -771,6 +785,7 @@ export class PanelEstudiante implements OnInit {
         next: (respuesta) => {
           this.solicitudDetalle = respuesta.solicitud;
           this.documentos = respuesta.documentos;
+          this.historialDetalle = respuesta.historial;
           this.changeDetector.markForCheck();
         },
         error: (error: { error?: { error?: string } }) => {
@@ -786,6 +801,7 @@ export class PanelEstudiante implements OnInit {
   protected cerrarDetalle(): void {
     this.solicitudDetalle = null;
     this.documentos = [];
+    this.historialDetalle = [];
     this.errorDetalle = '';
   }
 
@@ -809,10 +825,48 @@ export class PanelEstudiante implements OnInit {
           enlace.href = url;
           enlace.download = `comprobante-${documento.id_documento}`;
           enlace.click();
-          URL.revokeObjectURL(url);
+          window.setTimeout(() => URL.revokeObjectURL(url), 60000);
         },
         error: (error: { error?: { error?: string } }) => {
           this.errorDetalle = this.mensajeDeError(error, 'No se pudo descargar el documento.');
+          this.changeDetector.markForCheck();
+        },
+      });
+  }
+
+  protected verDocumento(documento: DocumentoSolicitud): void {
+    if (this.descargandoDocumento !== 0) {
+      return;
+    }
+    this.descargandoDocumento = documento.id_documento;
+    this.errorDetalle = '';
+    const pestaña = window.open('', '_blank');
+    if (pestaña) {
+      pestaña.opener = null;
+    }
+    this.solicitudesService
+      .descargarDocumento(documento.id_documento, true)
+      .pipe(
+        timeout({ first: 15000 }),
+        finalize(() => {
+          this.descargandoDocumento = 0;
+          this.changeDetector.markForCheck();
+        }),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: (contenido) => {
+          if (!pestaña) {
+            this.errorDetalle = 'El navegador bloqueó la pestaña del comprobante.';
+            return;
+          }
+          const url = URL.createObjectURL(contenido);
+          pestaña.location.href = url;
+          window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        },
+        error: (error: { error?: { error?: string } }) => {
+          pestaña?.close();
+          this.errorDetalle = this.mensajeDeError(error, 'No se pudo abrir el documento.');
           this.changeDetector.markForCheck();
         },
       });

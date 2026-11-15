@@ -19,6 +19,8 @@ func AsegurarEsquemaSolicitudes(ctx context.Context, db *sql.DB) error {
 		{"SEMANAS", "INTEGER"},
 		{"HORAS_SEMANALES", "REAL"},
 		{"CARRERA", "VARCHAR(120)"},
+		{"CREDITOS_RECONOCIDOS", "REAL"},
+		{"JUSTIFICACION_AJUSTE", "VARCHAR(256)"},
 	}); err != nil {
 		return err
 	}
@@ -28,6 +30,88 @@ func AsegurarEsquemaSolicitudes(ctx context.Context, db *sql.DB) error {
 	}{
 		{"ID_USUARIO_CARGA", "INTEGER"},
 	})
+}
+
+// AsegurarEsquemaPanelAdministrativo migra créditos reconocidos e historial de estados.
+func AsegurarEsquemaPanelAdministrativo(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("iniciar migración del historial de solicitudes: %w", err)
+	}
+	defer tx.Rollback()
+
+	if _, err := tx.ExecContext(ctx, `
+		CREATE TABLE IF NOT EXISTS HISTORIAL_SOLICITUDES_CAES (
+			ID_HISTORIAL INTEGER PRIMARY KEY,
+			ID_SOLICITUD_CAE INTEGER NOT NULL REFERENCES SOLICITUDES_CAES(ID_SOLICITUD_CAE),
+			ESTADO_ANTERIOR VARCHAR(20),
+			ESTADO_NUEVO VARCHAR(20) NOT NULL,
+			ID_USUARIO INTEGER NOT NULL REFERENCES USUARIOS(ID_USUARIO),
+			FECHA_HORA DATETIME NOT NULL,
+			OBSERVACION VARCHAR(256)
+		)
+	`); err != nil {
+		return fmt.Errorf("crear tabla de historial de solicitudes: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		CREATE INDEX IF NOT EXISTS IDX_HISTORIAL_SOLICITUD_CAE
+		ON HISTORIAL_SOLICITUDES_CAES (ID_SOLICITUD_CAE)
+	`); err != nil {
+		return fmt.Errorf("crear índice del historial de solicitudes: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO HISTORIAL_SOLICITUDES_CAES
+			(ID_SOLICITUD_CAE, ESTADO_ANTERIOR, ESTADO_NUEVO, ID_USUARIO, FECHA_HORA, OBSERVACION)
+		SELECT s.ID_SOLICITUD_CAE, NULL, UPPER(TRIM(s.ESTADO_SOLICITUD)),
+		       COALESCE(s.ID_USUARIO_CARGA, s.ID_USUARIO_SOLICITA),
+		       COALESCE(s.FECHA_APROBACION_O_RECHAZO, s.FECHA_SOLICITUD) || ' ' ||
+		           COALESCE(s.HORA_SOLICITUD, '00:00:00'),
+		       NULLIF(TRIM(s.OBSERVACIONES), '')
+		FROM SOLICITUDES_CAES s
+		WHERE NOT EXISTS (
+			SELECT 1 FROM HISTORIAL_SOLICITUDES_CAES h
+			WHERE h.ID_SOLICITUD_CAE = s.ID_SOLICITUD_CAE
+		)
+	`); err != nil {
+		return fmt.Errorf("registrar solicitudes existentes en el historial: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("confirmar migración del historial de solicitudes: %w", err)
+	}
+	return nil
+}
+
+// ConteoDatosBase guarda los conteos de las tablas principales que se informan al iniciar.
+type ConteoDatosBase struct {
+	Usuarios            int `json:"usuarios"`
+	RegistrosPendientes int `json:"registros_pendientes"`
+	Solicitudes         int `json:"solicitudes"`
+	Detalles            int `json:"detalles"`
+	Documentos          int `json:"documentos"`
+	Historial           int `json:"historial"`
+}
+
+// ContarDatosBase cuenta las filas principales después de completar las migraciones.
+func ContarDatosBase(ctx context.Context, db *sql.DB) (ConteoDatosBase, error) {
+	var conteos ConteoDatosBase
+	consultas := []struct {
+		nombre  string
+		destino *int
+	}{
+		{"USUARIOS", &conteos.Usuarios},
+		{"USUARIOS_PENDIENTES", &conteos.RegistrosPendientes},
+		{"SOLICITUDES_CAES", &conteos.Solicitudes},
+		{"DETALLE_SOLICITUDES_CAES", &conteos.Detalles},
+		{"DETALLE_DOCUMENT_SOLICITUD_CAES", &conteos.Documentos},
+		{"HISTORIAL_SOLICITUDES_CAES", &conteos.Historial},
+	}
+	for _, consulta := range consultas {
+		query := "SELECT COUNT(*) FROM " + consulta.nombre
+		if err := db.QueryRowContext(ctx, query).Scan(consulta.destino); err != nil {
+			return ConteoDatosBase{}, fmt.Errorf("contar filas de %s: %w", consulta.nombre, err)
+		}
+	}
+	return conteos, nil
 }
 
 func asegurarColumnas(ctx context.Context, db *sql.DB, tabla string, nuevas []struct {

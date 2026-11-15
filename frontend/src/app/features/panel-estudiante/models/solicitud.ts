@@ -9,6 +9,8 @@ export interface SolicitudCAE {
   actividad_nombre: string;
   carga_horaria_en_minutos: number;
   creditos_calculados: number;
+  creditos_reconocidos?: number | null;
+  justificacion_ajuste: string;
   organizador: string;
   materia: string;
   semanas: number;
@@ -22,6 +24,18 @@ export interface SolicitudCAE {
   cargado_por_rol: string;
   solicitante_nombre: string;
   solicitante_email: string;
+  solicitante_cedula: number;
+  solicitante_matricula: string;
+  solicitante_carrera: string;
+}
+
+export interface HistorialSolicitud {
+  fecha_hora: string;
+  estado_anterior: string | null;
+  estado_nuevo: string;
+  observacion: string;
+  nombre_usuario: string;
+  rol_usuario: string;
 }
 
 export interface ProgresoActividad {
@@ -42,6 +56,13 @@ export interface ProgresoCAE {
   porcentaje: number;
   pendientes_estimado: number;
   rechazado_estimado: number;
+  solicitudes: {
+    pendientes: number;
+    en_revision: number;
+    aprobadas: number;
+    rechazadas: number;
+    total: number;
+  };
   por_actividad: ProgresoActividad[];
 }
 

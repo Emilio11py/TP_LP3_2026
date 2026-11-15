@@ -1,6 +1,7 @@
 package handlers
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -64,6 +65,10 @@ func CrearEnrutador(db *sql.DB, allowedOrigin string) http.Handler {
 	mux.HandleFunc("POST /api/solicitudes", app.crearSolicitud)
 	mux.HandleFunc("GET /api/solicitudes/{id}", app.obtenerSolicitud)
 	mux.HandleFunc("PATCH /api/solicitudes/{id}/decision", app.resolverSolicitud)
+	mux.HandleFunc("PATCH /api/solicitudes/{id}/estado", app.cambiarEstadoSolicitud)
+	mux.HandleFunc("GET /api/solicitudes/{id}/historial", app.listarHistorialSolicitud)
+	mux.HandleFunc("GET /api/admin/resumen", app.obtenerResumenAdministrativo)
+	mux.HandleFunc("GET /api/admin/seguimiento", app.listarSeguimientoAdministrativo)
 	mux.HandleFunc("GET /api/solicitudes/{id}/documentos", app.listarDocumentos)
 	mux.HandleFunc("POST /api/solicitudes/{id}/documentos", app.subirDocumento)
 	mux.HandleFunc("GET /api/documentos/{id}", app.descargarDocumento)
@@ -260,13 +265,35 @@ func (a *App) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// La consulta base ya reúne los datos de solicitud, detalle y solicitante.
-	query := requestSelect + " ORDER BY s.ID_SOLICITUD_CAE DESC"
+	condiciones := make([]string, 0)
 	args := []interface{}{}
 	if !esRevisor(user.RoleAcceso) {
-		// Los estudiantes solo reciben sus solicitudes; el revisor puede verlas todas.
-		query = requestSelect + " WHERE s.ID_USUARIO_SOLICITA = ? ORDER BY s.ID_SOLICITUD_CAE DESC"
+		condiciones = append(condiciones, "s.ID_USUARIO_SOLICITA = ?")
 		args = append(args, user.IDUsuario)
+	} else {
+		if err := agregarFiltrosAdministrativos(r, &condiciones, &args); err != nil {
+			escribirError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if estado := strings.TrimSpace(r.URL.Query().Get("estado")); estado != "" && !esRevisor(user.RoleAcceso) {
+		if err := agregarFiltroEstados(estado, &condiciones, &args); err != nil {
+			escribirError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	query := requestSelect
+	if len(condiciones) > 0 {
+		query += " WHERE " + strings.Join(condiciones, " AND ")
+	}
+	if esRevisor(user.RoleAcceso) {
+		query += ` ORDER BY CASE WHEN UPPER(s.ESTADO_SOLICITUD) IN ('PENDIENTE', 'EN_REVISION') THEN 0 ELSE 1 END,
+			CASE WHEN UPPER(s.ESTADO_SOLICITUD) IN ('PENDIENTE', 'EN_REVISION')
+				THEN s.FECHA_SOLICITUD || ' ' || s.HORA_SOLICITUD END ASC,
+			CASE WHEN UPPER(s.ESTADO_SOLICITUD) NOT IN ('PENDIENTE', 'EN_REVISION')
+				THEN s.FECHA_SOLICITUD || ' ' || s.HORA_SOLICITUD END DESC`
+	} else {
+		query += " ORDER BY s.ID_SOLICITUD_CAE DESC"
 	}
 	requests, err := a.consultarSolicitudes(r, query, args...)
 	if err != nil {
@@ -545,6 +572,15 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusInternalServerError, "No se pudo guardar el detalle de la solicitud")
 		return
 	}
+	if _, err := tx.ExecContext(r.Context(), `
+		INSERT INTO HISTORIAL_SOLICITUDES_CAES
+			(ID_SOLICITUD_CAE, ESTADO_ANTERIOR, ESTADO_NUEVO, ID_USUARIO, FECHA_HORA)
+		VALUES (?, NULL, 'PENDIENTE', ?, ?)
+	`, requestID, user.IDUsuario, now.Format("2006-01-02 15:04:05")); err != nil {
+		_ = tx.Rollback()
+		escribirError(w, http.StatusInternalServerError, "No se pudo guardar el historial de la solicitud")
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		escribirError(w, http.StatusInternalServerError, "No se pudo confirmar la solicitud")
 		return
@@ -554,55 +590,25 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 
 // resolverSolicitud permite a un revisor aprobar o rechazar una solicitud pendiente.
 func (a *App) resolverSolicitud(w http.ResponseWriter, r *http.Request) {
-	user, ok := a.obtenerUsuarioAutenticado(w, r)
+	usuario, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
 	}
-	if !esRevisor(user.RoleAcceso) {
+	if !esRevisor(usuario.RoleAcceso) {
 		escribirError(w, http.StatusForbidden, "No tenés permisos para resolver solicitudes")
 		return
 	}
-	id, valid := obtenerIDDeRuta(r)
-	if !valid {
-		escribirError(w, http.StatusBadRequest, "ID de solicitud inválido")
-		return
-	}
-	var input struct {
-		Estado        string `json:"estado_solicitud"`
-		Observaciones string `json:"observaciones"`
-	}
+	var input estadoSolicitudEntrada
 	if err := decodificarJSON(w, r, &input, 1<<20); err != nil {
 		escribirError(w, http.StatusBadRequest, "JSON inválido")
 		return
 	}
-	input.Estado = strings.ToUpper(strings.TrimSpace(input.Estado))
-	input.Observaciones = strings.TrimSpace(input.Observaciones)
-	if input.Estado != "APROBADO" && input.Estado != "RECHAZADO" {
-		escribirError(w, http.StatusBadRequest, "El estado debe ser APROBADO o RECHAZADO")
-		return
+	if input.Estado == "" {
+		input.Estado = input.EstadoSolicitud
 	}
-	if len(input.Observaciones) > 256 || (input.Estado == "RECHAZADO" && input.Observaciones == "") {
-		escribirError(w, http.StatusBadRequest, "La observación es obligatoria al rechazar y no puede superar 256 caracteres")
-		return
-	}
-	// La condición de estado evita que una solicitud ya revisada cambie de decisión.
-	result, err := a.DB.ExecContext(r.Context(), `
-		UPDATE SOLICITUDES_CAES
-		SET ESTADO_SOLICITUD = ?, OBSERVACIONES = ?, FECHA_APROBACION_O_RECHAZO = ?,
-		    ID_USUARIO_APRUEBA_O_RECHAZA = ?
-		WHERE ID_SOLICITUD_CAE = ? AND ESTADO_SOLICITUD = 'PENDIENTE'
-	`, input.Estado, input.Observaciones, time.Now().Format("2006-01-02"), user.IDUsuario, id)
-	if err != nil {
-		escribirError(w, http.StatusInternalServerError, "No se pudo resolver la solicitud")
-		return
-	}
-	changed, err := result.RowsAffected()
-	if err != nil {
-		escribirError(w, http.StatusInternalServerError, "No se pudo confirmar el resultado")
-		return
-	}
-	if changed == 0 {
-		escribirError(w, http.StatusConflict, "La solicitud no existe o ya fue resuelta")
+	_, status, message := a.actualizarEstadoSolicitud(r, usuario, input)
+	if message != "" {
+		escribirError(w, status, message)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -771,10 +777,14 @@ func (a *App) descargarDocumento(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusNotFound, "Documento no encontrado")
 		return
 	}
-	// El encabezado attachment le indica al navegador que descargue el contenido.
-	// El tipo se detecta a partir del contenido antes de enviar el archivo al navegador.
-	w.Header().Set("Content-Type", http.DetectContentType(data))
-	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="documento-%d"`, id))
+	tipoContenido := http.DetectContentType(data)
+	w.Header().Set("Content-Type", tipoContenido)
+	disposicion := "attachment"
+	if r.URL.Query().Get("ver") == "1" {
+		disposicion = "inline"
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+	}
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`%s; filename="documento-%d"`, disposicion, id))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(data)
 }
@@ -849,6 +859,7 @@ const requestSelect = `
 	       s.ID_ACTIVIDAD, s.ID_USUARIO_SOLICITA, s.ESTADO_SOLICITUD,
 	       IFNULL(s.OBSERVACIONES, ''), IFNULL(d.ACTIVIDAD, ''),
 	       IFNULL(d.CARGA_HORARIA_EN_MINUTOS, 0), IFNULL(d.CREDITOS_CALCULADOS, 0),
+	       d.CREDITOS_RECONOCIDOS, IFNULL(d.JUSTIFICACION_AJUSTE, ''),
 	       IFNULL(d.ORGANIZADOR, ''), IFNULL(d.MATERIA, ''), IFNULL(d.SEMANAS, 0),
 	       IFNULL(d.HORAS_SEMANALES, 0), IFNULL(d.CARRERA, ''),
 	       IFNULL(substr(CAST(d.FECHA_ACTIVIDAD AS TEXT), 1, 10), ''),
@@ -857,7 +868,8 @@ const requestSelect = `
 	       IFNULL(revisor.ROLE_ACCESO, ''),
 	       COALESCE(cargador.NOMBRES || ' ' || cargador.APELLIDOS, u.NOMBRES || ' ' || u.APELLIDOS, ''),
 	       COALESCE(cargador.ROLE_ACCESO, u.ROLE_ACCESO, ''),
-	       u.NOMBRES || ' ' || u.APELLIDOS, u.EMAIL
+	       u.NOMBRES || ' ' || u.APELLIDOS, u.EMAIL,
+	       u.NRO_CEDULA, u.CODIGO_MATRICULA, u.CARRERA
 	FROM SOLICITUDES_CAES s
 	LEFT JOIN DETALLE_SOLICITUDES_CAES d ON d.ID_SOLICITUD_CAE = s.ID_SOLICITUD_CAE
 	JOIN USUARIOS u ON u.ID_USUARIO = s.ID_USUARIO_SOLICITA
@@ -868,7 +880,20 @@ const requestSelect = `
 
 // consultarSolicitudes ejecuta la consulta y convierte sus filas en solicitudes.
 func (a *App) consultarSolicitudes(r *http.Request, query string, args ...interface{}) ([]models.SolicitudCAE, error) {
-	rows, err := a.DB.QueryContext(r.Context(), query, args...)
+	return consultarSolicitudesConQuery(r.Context(), a.DB, query, args...)
+}
+
+type solicitudQueryer interface {
+	QueryContext(context.Context, string, ...interface{}) (*sql.Rows, error)
+}
+
+func consultarSolicitudesConQuery(
+	ctx context.Context,
+	queryer solicitudQueryer,
+	query string,
+	args ...interface{},
+) ([]models.SolicitudCAE, error) {
+	rows, err := queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -876,17 +901,23 @@ func (a *App) consultarSolicitudes(r *http.Request, query string, args ...interf
 	requests := make([]models.SolicitudCAE, 0)
 	for rows.Next() {
 		var item models.SolicitudCAE
+		var creditosReconocidos sql.NullFloat64
 		if err := rows.Scan(
 			&item.IDSolicitudCAE, &item.FechaSolicitud, &item.HoraSolicitud,
 			&item.IDActividad, &item.IDUsuarioSolicita, &item.EstadoSolicitud,
 			&item.Observaciones, &item.ActividadNombre, &item.CargaHorariaMinutos,
-			&item.CreditosCalculados, &item.Organizador, &item.Materia, &item.Semanas,
+			&item.CreditosCalculados, &creditosReconocidos, &item.JustificacionAjuste,
+			&item.Organizador, &item.Materia, &item.Semanas,
 			&item.HorasSemanales, &item.Carrera, &item.FechaActividad, &item.FechaRevision,
 			&item.RevisorNombre, &item.RevisorRol,
 			&item.CargadoPorNombre, &item.CargadoPorRol,
-			&item.SolicitanteNombre, &item.SolicitanteEmail,
+			&item.SolicitanteNombre, &item.SolicitanteEmail, &item.SolicitanteCedula,
+			&item.SolicitanteMatricula, &item.SolicitanteCarrera,
 		); err != nil {
 			return nil, err
+		}
+		if creditosReconocidos.Valid {
+			item.CreditosReconocidos = &creditosReconocidos.Float64
 		}
 		requests = append(requests, item)
 	}

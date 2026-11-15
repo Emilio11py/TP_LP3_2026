@@ -17,12 +17,13 @@ import { nombreRol } from './shared/rol';
 import { GestionUsuarios } from './features/user-management/gestion-usuarios';
 import { PanelEstudiante } from './features/panel-estudiante/panel-estudiante';
 import { CriterioCAE } from './features/criterio-cae/criterio-cae';
+import { PanelAdministrativo } from './features/panel-administrativo/panel-administrativo';
 
 type Seccion = 'usuario' | 'estudiante' | 'administrativo' | 'gestion-usuarios';
 type PestanaAcceso = 'ingresar' | 'registrarme';
 
 @Component({
-  imports: [FormsModule, GestionUsuarios, PanelEstudiante, CriterioCAE],
+  imports: [FormsModule, GestionUsuarios, PanelEstudiante, PanelAdministrativo, CriterioCAE],
   selector: 'app-root',
   templateUrl: './app.html',
 })

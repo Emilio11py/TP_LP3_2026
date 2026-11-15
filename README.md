@@ -43,10 +43,11 @@ Las rutas reciben datos, normalmente en JSON, y responden en JSON. Si ocurre un 
 1. `cmd/api` lee la configuración de entorno y abre SQLite.
 2. Comprueba que las tablas principales que necesita existan y tengan las columnas esperadas.
 3. Crea `USUARIOS_PENDIENTES` y sus índices si todavía no existen.
-4. Construye el enrutador HTTP y comienza a escuchar en el puerto configurado.
-5. Si se detiene con Ctrl+C, intenta cerrar las conexiones de forma ordenada.
+4. Imprime en el log los conteos de usuarios, registros pendientes, solicitudes, detalles, documentos e historial.
+5. Construye el enrutador HTTP y comienza a escuchar en el puerto configurado.
+6. Si se detiene con Ctrl+C, intenta cerrar las conexiones de forma ordenada.
 
-La comprobación de esquema no crea ni modifica las tablas principales: sirve para detectar al inicio si la base no es compatible. El inicio también prepara las solicitudes de registro pendientes y agrega, si faltan, las columnas de cálculo al detalle de solicitudes CAE.
+La comprobación de esquema detecta si la base no es compatible. El inicio prepara las solicitudes de registro pendientes, las columnas de cálculo y reconocimiento de créditos y la tabla de historial CAE; el historial inicial se completa para las solicitudes existentes.
 
 Al abrir la base desde un visor SQLite, usa `backend\data\sistema_cae.db` (o la ruta absoluta que informa el log de inicio), no una ruta `data\sistema_cae.db` relativa a otra carpeta.
 
@@ -55,14 +56,14 @@ Al abrir la base desde un visor SQLite, usa `backend\data\sistema_cae.db` (o la 
 - **Registro:** el formulario envía los datos de una persona a `/api/auth/register`. La API valida los campos y evita repetir documentos, matrículas o correos. La cuenta queda en `USUARIOS_PENDIENTES`, sin acceso todavía.
 - **Revisión del registro:** un usuario con rol administrativo ve las solicitudes pendientes y puede aprobarlas, rechazarlas o reabrir las rechazadas. Al aprobar, se crea la cuenta activa y se actualiza el estado de la solicitud.
 - **Solicitud CAE:** el estudiante autenticado envía la actividad, la fecha y las horas. La API valida que la actividad esté activa y guarda la solicitud junto con su detalle en una transacción.
-- **Revisión CAE:** el revisor consulta las solicitudes y registra una decisión. Solo se puede decidir una solicitud que aún esté pendiente; si se rechaza, debe incluir una observación.
+- **Revisión CAE:** el revisor filtra las solicitudes, las pasa a revisión, aprueba o rechaza. Los cambios se guardan junto con su historial; las solicitudes resueltas se pueden reabrir con un motivo y los ajustes de créditos requieren justificación.
 - **Documentos:** el archivo se asocia a la solicitud y solo el estudiante propietario o un revisor puede listarlo o descargarlo.
 
 La API devuelve códigos HTTP según el resultado: `200` para consultas o cambios exitosos, `201` cuando crea un registro, `204` cuando la operación termina sin contenido, `400` si los datos no son válidos, `401` si falta o no sirve la sesión, `403` si el rol no tiene permiso, `404` si el recurso no está disponible para ese usuario y `409` si hay un conflicto, como un duplicado o una solicitud ya resuelta.
 
 ### Cálculo de créditos CAE
 
-Cada solicitud calcula los créditos según su ID de actividad y trunca el resultado hacia abajo a un decimal. Electivas y ayudantías reconocen las horas semanales; cursos y conferencias usan su tasa oficial por organizador; pasantías, investigación, extensión y compromiso social usan sus tasas específicas. Investigación tiene un máximo de 4 CAE por trabajo. El progreso suma únicamente solicitudes aprobadas, aplica el tope acumulado de cada actividad y trunca a entero el total final para compararlo con la meta de 20 CAE. Las solicitudes pendientes o en revisión se muestran aparte y no cuentan para cumplir la meta.
+Cada solicitud calcula los créditos según su ID de actividad y trunca el resultado hacia abajo a un decimal. Electivas y ayudantías reconocen las horas semanales; cursos y conferencias usan su tasa oficial por organizador; pasantías, investigación, extensión y compromiso social usan sus tasas específicas. Investigación tiene un máximo de 4 CAE por trabajo. El progreso suma únicamente solicitudes aprobadas usando `CREDITOS_RECONOCIDOS` cuando está definido y, en caso contrario, `CREDITOS_CALCULADOS`. Aplica el tope acumulado de cada actividad y trunca a entero el total final para compararlo con la meta de 20 CAE. Las solicitudes pendientes o en revisión se muestran aparte y no cuentan para cumplir la meta.
 
 ### Rutas principales
 
@@ -84,11 +85,41 @@ Cada solicitud calcula los créditos según su ID de actividad y trunca el resul
 | `GET /api/estudiantes?buscar=texto` | Busca hasta 50 estudiantes activos por nombre, apellido, cédula o matrícula; requiere revisor. |
 | `GET /api/progreso` | Consulta el progreso CAE del estudiante autenticado; revisores pueden indicar `?id_usuario=`. |
 | `GET /api/solicitudes` | Lista solicitudes propias o todas, según el rol; incluye carrera y quién la cargó. |
+| `GET /api/solicitudes?estado=&id_actividad=&carrera=&buscar=&desde=&hasta=&id_usuario=` | Filtra solicitudes para la bandeja administrativa; las fechas se aplican a la fecha de solicitud. |
 | `POST /api/solicitudes` | Crea una solicitud CAE con `carrera`; revisores también envían `id_usuario_solicitante` para cargarla a nombre de un estudiante activo. |
 | `GET /api/solicitudes/{id}` | Consulta el detalle de una solicitud accesible. |
-| `PATCH /api/solicitudes/{id}/decision` | Aprueba o rechaza una solicitud CAE; requiere revisor. |
+| `PATCH /api/solicitudes/{id}/estado` | Cambia estado, aprueba o rechaza una solicitud; requiere revisor. |
+| `PATCH /api/solicitudes/{id}/decision` | Ruta compatible para decidir una solicitud CAE. |
+| `GET /api/solicitudes/{id}/historial` | Consulta el historial de estados de la solicitud. |
+| `GET /api/admin/resumen` | Devuelve los contadores administrativos de solicitudes y alumnos. |
+| `GET /api/admin/seguimiento?buscar=&carrera=&solo_pendientes=1` | Consulta el avance CAE de alumnos activos. |
 | `GET/POST /api/solicitudes/{id}/documentos` | Lista o adjunta documentos a una solicitud. |
 | `GET /api/documentos/{id}` | Descarga un documento asociado a una solicitud accesible. |
+| `GET /api/documentos/{id}?ver=1` | Devuelve el documento en línea para previsualizarlo. |
+
+El endpoint de estado acepta `PENDIENTE`, `EN_REVISION`, `APROBADO` y `RECHAZADO`. Una reapertura desde un estado resuelto requiere motivo; el rechazo también requiere observación. Si se reconocen créditos distintos a los calculados, se debe agregar la justificación del ajuste. El historial conserva cada transición y su autor.
+
+Las transiciones permitidas son:
+
+| Estado actual | Nuevo estado | Requisito |
+|---|---|---|
+| `PENDIENTE` | `EN_REVISION` | Revisor |
+| `EN_REVISION` | `PENDIENTE` | Revisor |
+| `PENDIENTE` o `EN_REVISION` | `APROBADO` | Revisor; sin otra solicitud aprobada duplicada |
+| `PENDIENTE` o `EN_REVISION` | `RECHAZADO` | Revisor; observación obligatoria |
+| `APROBADO` o `RECHAZADO` | `EN_REVISION` | Revisor; motivo obligatorio de reapertura |
+| `APROBADO` | `RECHAZADO` (o viceversa) | No permitido directamente; reabrir primero |
+
+El historial se conserva en `HISTORIAL_SOLICITUDES_CAES`:
+
+| Columna | Uso |
+|---|---|
+| `ID_HISTORIAL` | Identificador del evento |
+| `ID_SOLICITUD_CAE` | Solicitud relacionada |
+| `ESTADO_ANTERIOR`, `ESTADO_NUEVO` | Transición registrada |
+| `ID_USUARIO` | Persona que hizo el cambio |
+| `FECHA_HORA` | Fecha y hora del evento |
+| `OBSERVACION` | Motivo, comentario o justificación |
 
 El botón **Criterio CAE**, disponible para usuarios con sesión iniciada, muestra las reglas y topes publicados por la API. Para ver la resolución en PDF, copia el archivo en `frontend/public/docs/resolucion-33-reglamento-cae.pdf`; se abrirá en una pestaña nueva desde el botón **Abrir Resolución**.
 
@@ -102,7 +133,7 @@ Angular realiza peticiones HTTP a `http://localhost:8080/api`. Por ejemplo, sus 
 
 Después de iniciar sesión, el frontend guarda el token recibido y lo envía en el encabezado `Authorization` para las rutas que requieren una sesión. Las sesiones viven en memoria del backend durante 12 horas; por eso, si se reinicia el backend, hay que iniciar sesión de nuevo. El backend permite por defecto el origen `http://localhost:4200`.
 
-Los encabezados de los paneles incluyen **Actualizar**, que vuelve a cargar sus datos; también se actualizan automáticamente cada 30 segundos mientras la pestaña está visible y al volver a ella. La sección actual y la pestaña del Panel del Estudiante se conservan al recargar la página. Las fechas se muestran como `DD-MM-AAAA`; si el backend se reinicia y la sesión deja de ser válida, el frontend pide iniciar sesión nuevamente.
+Los encabezados de los paneles incluyen **Actualizar**, que vuelve a cargar sus datos; también se actualizan automáticamente cada 30 segundos mientras la pestaña está visible y al volver a ella. La sección actual y las pestañas de los paneles se conservan al recargar la página. Las fechas se muestran como `DD-MM-AAAA`; si el backend se reinicia y la sesión deja de ser válida, el frontend pide iniciar sesión nuevamente.
 
 ## Configuración adicional
 

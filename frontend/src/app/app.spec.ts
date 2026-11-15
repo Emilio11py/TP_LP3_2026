@@ -57,6 +57,19 @@ describe('App', () => {
 
     navigation.querySelector('button:nth-child(3)')?.dispatchEvent(new Event('click'));
     fixture.detectChanges();
+    httpTesting.expectOne('http://localhost:8080/api/admin/resumen').flush({
+      pendientes: 0,
+      en_revision: 0,
+      aprobadas: 0,
+      rechazadas: 0,
+      alumnos_activos: 0,
+      alumnos_cumplieron: 0,
+      solicitudes_hoy: 0,
+    });
+    httpTesting.expectOne('http://localhost:8080/api/solicitudes?estado=PENDIENTE%2CEN_REVISION').flush([]);
+    httpTesting.expectOne('http://localhost:8080/api/admin/seguimiento').flush([]);
+    httpTesting.expectOne('http://localhost:8080/api/actividades/reglas').flush([]);
+    fixture.detectChanges();
     navigation.querySelector('button:last-child')?.dispatchEvent(new Event('click'));
     fixture.detectChanges();
     httpTesting.expectOne('http://localhost:8080/api/usuarios').flush([]);

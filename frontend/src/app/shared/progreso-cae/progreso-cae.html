@@ -1,0 +1,91 @@
+<section class="panel progress-summary">
+  <p class="eyebrow">RESUMEN GENERAL</p>
+  <h2>{{ progreso.total_aprobado }} / {{ progreso.meta }} CAE</h2>
+  <div class="summary-progress-copy">
+    @if (progreso.total_aprobado >= progreso.meta) {
+      <p class="requirement-met" role="status">Requisito de {{ progreso.meta }} CAE cumplido</p>
+    } @else {
+      <p>Te faltan {{ progreso.faltan }} CAE para completar el requisito</p>
+    }
+    <strong>{{ porcentajeProgreso }}%</strong>
+  </div>
+  <div class="barra-progreso" role="progressbar" aria-label="Progreso de créditos aprobados"
+    [class.barra-progreso--cumplido]="progreso.total_aprobado >= progreso.meta"
+    [attr.aria-valuenow]="porcentajeProgreso" aria-valuemin="0" aria-valuemax="100">
+    <span class="barra-progreso__relleno" [class.barra-progreso__relleno--visible]="porcentajeProgreso > 0"
+      [style.width.%]="porcentajeProgreso"></span>
+  </div>
+  <p class="summary-status">
+    <span class="pending-text">Pendientes: {{ pendientes() }}
+      @if (progreso.solicitudes.en_revision > 0) {
+        <span class="revision-count">({{ progreso.solicitudes.en_revision }} en revisión)</span>
+      }
+    </span>
+    <span aria-hidden="true">·</span>
+    <span class="approved-text">Aceptadas: {{ progreso.solicitudes.aprobadas }}</span>
+    <span aria-hidden="true">·</span>
+    <span class="rejected-text">Rechazadas: {{ progreso.solicitudes.rechazadas }}</span>
+  </p>
+</section>
+
+<section class="panel" aria-labelledby="credits-title">
+  <p class="eyebrow">AVANCE POR CATEGORÍA</p>
+  <h2 id="credits-title">Créditos por actividad</h2>
+  <div class="activity-grid">
+    @for (regla of reglas; track regla.id_actividad) {
+      @let avance = actividad(regla.id_actividad);
+      @let porcentaje = porcentajeActividad(regla.id_actividad);
+      <article class="activity-credit">
+        <h3>{{ regla.nombre }}</h3>
+        <strong>{{ formatear(avance.computable) }} / {{ formatear(regla.tope_acumulado) }} CAE</strong>
+        <span class="activity-percentage">{{ porcentaje }}%</span>
+        <div class="barra-progreso" role="progressbar" [attr.aria-label]="'Progreso de ' + regla.nombre"
+          [class.barra-progreso--cumplido]="porcentaje >= 100"
+          [attr.aria-valuenow]="porcentaje" aria-valuemin="0" aria-valuemax="100">
+          <span class="barra-progreso__relleno" [class.barra-progreso__relleno--visible]="porcentaje > 0"
+            [style.width.%]="porcentaje"></span>
+        </div>
+        @if (avance.pendiente > 0) {
+          <span class="activity-pending">Pendiente: {{ formatear(avance.pendiente) }} CAE</span>
+        }
+      </article>
+    }
+  </div>
+</section>
+
+<section class="panel" aria-labelledby="history-title">
+  <p class="eyebrow">SOLICITUDES APROBADAS</p>
+  <h2 id="history-title">Historial de créditos</h2>
+  @if (cargandoSolicitudes) {
+    <p class="loading-message" role="status">Cargando historial...</p>
+  } @else if (errorSolicitudes) {
+    <p class="form-message error-message" role="alert">{{ errorSolicitudes }}</p>
+  } @else if (aprobadas.length === 0) {
+    <p class="empty-message">Todavía no tienes solicitudes aprobadas. Cuando una sea aprobada, aparecerá aquí.</p>
+  } @else {
+    <div class="table-scroll">
+      <table>
+        <colgroup>
+          <col style="width: 16%">
+          <col style="width: 22%">
+          <col style="width: 38%">
+          <col style="width: 10%">
+          <col style="width: 14%">
+        </colgroup>
+        <thead><tr><th>Fecha de aprobación</th><th>Actividad</th><th>Nombre o materia</th><th>Horas</th><th>CAE reconocidos</th></tr></thead>
+        <tbody>
+          @for (solicitud of aprobadas; track solicitud.id_solicitud_cae) {
+            <tr>
+              <td>{{ solicitud.fecha_aprobacion_o_rechazo | fechaPy }}</td>
+              <td>{{ nombreActividad(solicitud.id_actividad) }}</td>
+              <td>{{ solicitud.materia || solicitud.actividad_nombre }}</td>
+              <td>{{ formatearConUnDecimal(horas(solicitud)) }}</td>
+              <td>{{ formatearConUnDecimal(creditosReconocidos(solicitud)) }}</td>
+            </tr>
+          }
+        </tbody>
+        <tfoot><tr><th colspan="4">Total reconocido</th><th>{{ formatearTotal(totalHistorial) }} CAE</th></tr></tfoot>
+      </table>
+    </div>
+  }
+</section>
