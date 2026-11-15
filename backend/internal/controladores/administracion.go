@@ -1,4 +1,4 @@
-package handlers
+package controladores
 
 import (
 	"database/sql"
@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"tp-backend/internal/models"
-	"tp-backend/internal/services"
+	"sistema-cae/internal/modelos"
+	"sistema-cae/internal/servicios"
 )
 
 var estadosSolicitud = map[string]bool{
@@ -104,7 +104,7 @@ func agregarFiltroEstados(valor string, condiciones *[]string, argumentos *[]int
 }
 
 // listarHistorialSolicitud devuelve los cambios visibles para el revisor o el alumno propietario.
-func (a *App) listarHistorialSolicitud(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarHistorialSolicitud(w http.ResponseWriter, r *http.Request) {
 	usuario, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -144,9 +144,9 @@ func (a *App) listarHistorialSolicitud(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
-	historial := make([]models.HistorialSolicitud, 0)
+	historial := make([]modelos.HistorialSolicitud, 0)
 	for rows.Next() {
-		var item models.HistorialSolicitud
+		var item modelos.HistorialSolicitud
 		var anterior sql.NullString
 		if err := rows.Scan(
 			&item.FechaHora, &anterior, &item.EstadoNuevo, &item.Observacion,
@@ -168,7 +168,7 @@ func (a *App) listarHistorialSolicitud(w http.ResponseWriter, r *http.Request) {
 }
 
 // obtenerResumenAdministrativo devuelve los totales visibles a los revisores.
-func (a *App) obtenerResumenAdministrativo(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) obtenerResumenAdministrativo(w http.ResponseWriter, r *http.Request) {
 	usuario, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -177,7 +177,7 @@ func (a *App) obtenerResumenAdministrativo(w http.ResponseWriter, r *http.Reques
 		escribirError(w, http.StatusForbidden, "Solo los revisores pueden consultar el resumen administrativo")
 		return
 	}
-	var resumen models.ResumenAdministrativo
+	var resumen modelos.ResumenAdministrativo
 	err := a.DB.QueryRowContext(r.Context(), `
 		SELECT
 			COALESCE(SUM(CASE WHEN UPPER(TRIM(ESTADO_SOLICITUD)) = 'PENDIENTE' THEN 1 ELSE 0 END), 0),
@@ -215,7 +215,7 @@ func (a *App) obtenerResumenAdministrativo(w http.ResponseWriter, r *http.Reques
 }
 
 // listarSeguimientoAdministrativo muestra el progreso de los alumnos activos sin consultas N+1.
-func (a *App) listarSeguimientoAdministrativo(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarSeguimientoAdministrativo(w http.ResponseWriter, r *http.Request) {
 	usuario, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -236,12 +236,12 @@ func (a *App) listarSeguimientoAdministrativo(w http.ResponseWriter, r *http.Req
 	escribirJSON(w, http.StatusOK, alumnos)
 }
 
-func (a *App) consultarSeguimiento(
+func (a *Aplicacion) consultarSeguimiento(
 	r *http.Request,
 	buscar string,
 	carrera string,
 	soloPendientes bool,
-) ([]models.SeguimientoAlumno, error) {
+) ([]modelos.SeguimientoAlumno, error) {
 	condiciones := []string{"u.ACTIVO = 1", "LOWER(TRIM(u.ROLE_ACCESO)) = 'estudiante'"}
 	argumentos := make([]interface{}, 0)
 	if buscar != "" {
@@ -280,14 +280,14 @@ func (a *App) consultarSeguimiento(
 		return nil, err
 	}
 	type alumnoAgrupado struct {
-		alumno models.SeguimientoAlumno
-		filas  []services.FilaProgreso
+		alumno modelos.SeguimientoAlumno
+		filas  []servicios.FilaProgreso
 	}
 	agrupados := make(map[int]*alumnoAgrupado)
 	orden := make([]int, 0)
 	for rows.Next() {
 		var id int
-		var alumno models.SeguimientoAlumno
+		var alumno modelos.SeguimientoAlumno
 		var idActividad sql.NullInt64
 		var estado string
 		var calculados, reconocidos sql.NullFloat64
@@ -306,13 +306,13 @@ func (a *App) consultarSeguimiento(
 		if !existe {
 			alumno.IDUsuario = id
 			alumno.Nombre = strings.TrimSpace(alumno.Nombres + " " + alumno.Apellidos)
-			alumno.PorActividad = make([]models.ProgresoActividad, 0)
-			grupo = &alumnoAgrupado{alumno: alumno, filas: make([]services.FilaProgreso, 0)}
+			alumno.PorActividad = make([]modelos.ProgresoActividad, 0)
+			grupo = &alumnoAgrupado{alumno: alumno, filas: make([]servicios.FilaProgreso, 0)}
 			agrupados[id] = grupo
 			orden = append(orden, id)
 		}
 		if idActividad.Valid {
-			fila := services.FilaProgreso{
+			fila := servicios.FilaProgreso{
 				IDActividad:         int(idActividad.Int64),
 				Estado:              estado,
 				CargaHorariaMinutos: minutos,
@@ -336,11 +336,11 @@ func (a *App) consultarSeguimiento(
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	reglas := services.ReglasDeActividades()
-	alumnos := make([]models.SeguimientoAlumno, 0, len(orden))
+	reglas := servicios.ReglasDeActividades()
+	alumnos := make([]modelos.SeguimientoAlumno, 0, len(orden))
 	for _, id := range orden {
 		grupo := agrupados[id]
-		progreso, err := services.CalcularProgreso(reglas, grupo.filas)
+		progreso, err := servicios.CalcularProgreso(reglas, grupo.filas)
 		if err != nil {
 			return nil, err
 		}

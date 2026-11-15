@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AuthService } from '../../core/auth.service';
+import { AutenticacionService } from '../../nucleo/autenticacion.service';
 import { PanelEstudiante } from './panel-estudiante';
 import { SolicitudesService } from './solicitudes.service';
 
@@ -42,7 +42,7 @@ describe('PanelEstudiante', () => {
   });
 
   it('trunca en vivo la vista previa a un decimal', () => {
-    TestBed.inject(AuthService).usuarioActual.set({
+    TestBed.inject(AutenticacionService).usuarioActual.set({
       id_usuario: 1,
       nro_cedula: 1001,
       nombres: 'Estudiante',
@@ -111,12 +111,38 @@ describe('PanelEstudiante', () => {
     };
     expect(vista.estimado).toBe(1.5);
     expect(vista.formula).toContain('25 h ÷ 16 = 1,5 CAE');
+
+    Reflect.set(fixture.componentInstance, 'actividadSeleccionada', {
+      id_actividad: 3,
+      nombre: 'Conferencias, congresos y seminarios',
+      horas_por_credito: 16,
+      tope_acumulado: 4,
+      campos_requeridos: ['nombre', 'fecha', 'horas', 'organizador'],
+      tasas_conferencia: { EXTERNO: 48 },
+    });
+    Reflect.set(fixture.componentInstance, 'datosFormulario', {
+      nombre: 'Conferencia',
+      fecha: '2026-10-20',
+      horas: 4.8,
+      materia: '',
+      semanas: null,
+      horasSemanales: null,
+      organizador: 'EXTERNO',
+      tipoDocumento: 'CERTIFICADO',
+      observaciones: '',
+    });
+    const conferencia = Reflect.get(fixture.componentInstance, 'vistaPrevia') as {
+      estimado: number;
+      formula: string;
+    };
+    expect(conferencia.estimado).toBe(0.1);
+    expect(conferencia.formula).toContain('4.8 h ÷ 48 = 0,1 CAE');
     fixture.destroy();
   });
 
   it('shows request counts separately from pending credits', () => {
     sessionStorage.removeItem('sistema-cae-panel-tab');
-    TestBed.inject(AuthService).usuarioActual.set({
+    TestBed.inject(AutenticacionService).usuarioActual.set({
       id_usuario: 1,
       nro_cedula: 1001,
       nombres: 'Estudiante',

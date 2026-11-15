@@ -1,4 +1,4 @@
-.user-management {
+.gestion-usuarios {
   display: grid;
   gap: 20px;
 }
@@ -293,6 +293,43 @@ th {
   margin-top: 18px;
   color: #71869a;
   background: #f6faff;
+}
+
+.confirmation-backdrop {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  padding: 16px;
+  background: rgb(23 61 94 / 35%);
+}
+
+.confirmation-modal {
+  width: min(100%, 480px);
+  padding: 22px;
+  border: 1px solid #e4edf4;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(31 92 132 / 12%);
+}
+
+.confirmation-modal h2 {
+  margin: 0 0 10px;
+}
+
+.confirmation-modal p {
+  margin: 0;
+  color: #526d82;
+  font-size: 14px;
+}
+
+.confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
 }
 
 button:disabled {

@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, tap, throwError } from 'rxjs';
-import { DatosRegistro, Usuario } from '../models/usuario';
+import { DatosRegistro, Usuario } from '../modelos/usuario';
 
 interface LoginResponse {
   token: string;
@@ -12,7 +12,7 @@ export const API_URL = 'http://localhost:8080/api';
 const TOKEN_KEY = 'cae_token';
 
 @Injectable({ providedIn: 'root' })
-export class AuthService {
+export class AutenticacionService {
   private readonly http = inject(HttpClient);
 
   readonly usuarioActual = signal<Usuario | null>(null);

@@ -2,8 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { ActualizacionService } from '../../core/actualizacion.service';
-import { DatosUsuario, UsuarioPendiente } from '../../models/usuario';
+import { ActualizacionService } from '../../nucleo/actualizacion.service';
+import { DatosUsuario, UsuarioPendiente } from '../../modelos/usuario';
 import { GestionUsuarios } from './gestion-usuarios';
 
 describe('GestionUsuarios', () => {
@@ -47,7 +47,8 @@ describe('GestionUsuarios', () => {
     const fixture = TestBed.createComponent(GestionUsuarios);
     fixture.detectChanges();
     httpTesting.expectOne('http://localhost:8080/api/usuarios').flush([existingUser]);
-    httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes').flush([]);
+    httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes')
+      .flush([usuarioPendienteDePrueba(1)]);
     fixture.detectChanges();
 
     const createButton = buscarBoton(fixture.nativeElement, 'Crear usuario');
@@ -129,6 +130,47 @@ describe('GestionUsuarios', () => {
 
     expect(fixture.nativeElement.textContent).toContain('Solicitudes de registro');
     expect(fixture.nativeElement.textContent).toContain('Usuarios existentes');
+  });
+
+  it('requires in-app confirmation before deleting or approving a registration', () => {
+    const fixture = TestBed.createComponent(GestionUsuarios);
+    fixture.detectChanges();
+    httpTesting.expectOne('http://localhost:8080/api/usuarios').flush([existingUser]);
+    httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes').flush([]);
+
+    const eliminar = Reflect.get(fixture.componentInstance, 'eliminar') as (usuario: typeof existingUser) => void;
+    eliminar.call(fixture.componentInstance, existingUser);
+    fixture.detectChanges();
+    let dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.textContent).toContain('eliminar a Usuario Existente');
+    expect(dialog.querySelector('.danger-button')).toBeTruthy();
+    buscarBoton(dialog, 'Cancelar').click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+    httpTesting.expectNone('http://localhost:8080/api/usuarios/1');
+
+    buscarBoton(fixture.nativeElement, 'Solicitudes pendientes').click();
+    fixture.detectChanges();
+    httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes')
+      .flush([usuarioPendienteDePrueba(1)]);
+    fixture.detectChanges();
+    const acceptButton = fixture.nativeElement.querySelector('[aria-label="Aceptar solicitud"]') as HTMLButtonElement;
+    acceptButton.click();
+    fixture.detectChanges();
+    dialog = fixture.nativeElement.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.textContent).toContain('aceptar esta solicitud');
+    expect(dialog.querySelector('.primary-button')).toBeTruthy();
+    buscarBoton(dialog, 'Confirmar').click();
+
+    const approval = httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes/1/estado');
+    expect(approval.request.method).toBe('PATCH');
+    expect(approval.request.body).toEqual({ estado: 'APROBADO' });
+    approval.flush(null);
+    httpTesting.expectOne('http://localhost:8080/api/usuarios/pendientes').flush([]);
+    httpTesting.expectOne('http://localhost:8080/api/usuarios').flush([existingUser]);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="dialog"]')).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('Solicitud aceptada.');
   });
 
   it('refreshes users and pending registrations when requested', () => {

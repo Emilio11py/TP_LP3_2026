@@ -10,14 +10,14 @@ import {
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription, TimeoutError, finalize, interval, timeout } from 'rxjs';
-import { ActualizacionService } from './core/actualizacion.service';
-import { AuthService } from './core/auth.service';
-import { Usuario } from './models/usuario';
-import { nombreRol } from './shared/rol';
-import { GestionUsuarios } from './features/user-management/gestion-usuarios';
-import { PanelEstudiante } from './features/panel-estudiante/panel-estudiante';
-import { CriterioCAE } from './features/criterio-cae/criterio-cae';
-import { PanelAdministrativo } from './features/panel-administrativo/panel-administrativo';
+import { ActualizacionService } from './nucleo/actualizacion.service';
+import { AutenticacionService } from './nucleo/autenticacion.service';
+import { Usuario } from './modelos/usuario';
+import { nombreRol } from './compartido/rol';
+import { GestionUsuarios } from './modulos/gestion-usuarios/gestion-usuarios';
+import { PanelEstudiante } from './modulos/panel-estudiante/panel-estudiante';
+import { CriterioCAE } from './modulos/criterio-cae/criterio-cae';
+import { PanelAdministrativo } from './modulos/panel-administrativo/panel-administrativo';
 
 type Seccion = 'usuario' | 'estudiante' | 'administrativo' | 'gestion-usuarios';
 type PestanaAcceso = 'ingresar' | 'registrarme';
@@ -27,8 +27,8 @@ type PestanaAcceso = 'ingresar' | 'registrarme';
   selector: 'app-root',
   templateUrl: './app.html',
 })
-export class App implements OnInit {
-  private readonly authService = inject(AuthService);
+export class Aplicacion implements OnInit {
+  private readonly authService = inject(AutenticacionService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
   private readonly actualizacion = inject(ActualizacionService);

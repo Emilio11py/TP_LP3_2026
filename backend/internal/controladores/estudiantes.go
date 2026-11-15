@@ -1,15 +1,15 @@
-package handlers
+package controladores
 
 import (
 	"fmt"
 	"net/http"
 	"strings"
 
-	"tp-backend/internal/models"
+	"sistema-cae/internal/modelos"
 )
 
 // listarEstudiantes devuelve los estudiantes activos que puede seleccionar un revisor.
-func (a *App) listarEstudiantes(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarEstudiantes(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -48,9 +48,9 @@ func (a *App) listarEstudiantes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
-	estudiantes := make([]models.EstudianteDisponible, 0)
+	estudiantes := make([]modelos.EstudianteDisponible, 0)
 	for rows.Next() {
-		var estudiante models.EstudianteDisponible
+		var estudiante modelos.EstudianteDisponible
 		if err := rows.Scan(
 			&estudiante.IDUsuario, &estudiante.Nombres, &estudiante.Apellidos,
 			&estudiante.NroCedula, &estudiante.CodigoMatricula, &estudiante.Carrera, &estudiante.Email,

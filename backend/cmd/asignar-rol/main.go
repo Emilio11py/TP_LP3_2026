@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"tp-backend/internal/services"
+	"sistema-cae/internal/servicios"
 )
 
 // Cambia el rol de un usuario activo desde la terminal.
@@ -21,15 +21,15 @@ func main() {
 	// El comando solo permite asignar los dos roles administrativos conocidos.
 	if flag.NArg() != 0 || strings.TrimSpace(*document) == "" ||
 		(normalizedRole != "dir_academica" && normalizedRole != "dir_carrera") {
-		log.Fatal("Uso: go run .\\cmd\\set-role -documento NUMERO -rol dir_academica|dir_carrera")
+		log.Fatal("Uso: go run .\\cmd\\asignar-rol -documento NUMERO -rol dir_academica|dir_carrera")
 	}
 
-	db, err := services.AbrirBaseDeDatos(context.Background(), obtenerValorDeEntornoOPredeterminado("DB_PATH", "data/sistema_cae.db"))
+	db, err := servicios.AbrirBaseDeDatos(context.Background(), obtenerValorDeEntornoOPredeterminado("DB_PATH", "data/sistema_cae.db"))
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer db.Close()
-	if err := services.ValidarEsquema(context.Background(), db); err != nil {
+	if err := servicios.ValidarEsquema(context.Background(), db); err != nil {
 		log.Fatal(err)
 	}
 

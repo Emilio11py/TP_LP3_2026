@@ -1,4 +1,4 @@
-package handlers
+package controladores
 
 import (
 	"database/sql"
@@ -7,20 +7,20 @@ import (
 	"net/http"
 	"strconv"
 
-	"tp-backend/internal/models"
-	"tp-backend/internal/services"
+	"sistema-cae/internal/modelos"
+	"sistema-cae/internal/servicios"
 )
 
 // listarReglasActividades publica las reglas oficiales de las ocho actividades reconocibles.
-func (a *App) listarReglasActividades(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarReglasActividades(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.obtenerUsuarioAutenticado(w, r); !ok {
 		return
 	}
-	escribirJSON(w, http.StatusOK, services.ReglasDeActividades())
+	escribirJSON(w, http.StatusOK, servicios.ReglasDeActividades())
 }
 
 // obtenerProgreso consulta el avance del estudiante autenticado o el de otro alumno a un revisor.
-func (a *App) obtenerProgreso(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) obtenerProgreso(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -55,7 +55,7 @@ func (a *App) obtenerProgreso(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, progreso)
 }
 
-func (a *App) calcularProgreso(r *http.Request, idUsuario int) (models.ProgresoCAE, error) {
+func (a *Aplicacion) calcularProgreso(r *http.Request, idUsuario int) (modelos.ProgresoCAE, error) {
 	rows, err := a.DB.QueryContext(r.Context(), `
 		SELECT s.ID_ACTIVIDAD, UPPER(TRIM(COALESCE(s.ESTADO_SOLICITUD, ''))),
 		       d.CREDITOS_CALCULADOS, d.CREDITOS_RECONOCIDOS,
@@ -66,18 +66,18 @@ func (a *App) calcularProgreso(r *http.Request, idUsuario int) (models.ProgresoC
 		WHERE s.ID_USUARIO_SOLICITA = ?
 	`, idUsuario)
 	if err != nil {
-		return models.ProgresoCAE{}, fmt.Errorf("consultar créditos por solicitud: %w", err)
+		return modelos.ProgresoCAE{}, fmt.Errorf("consultar créditos por solicitud: %w", err)
 	}
-	filas := make([]services.FilaProgreso, 0)
+	filas := make([]servicios.FilaProgreso, 0)
 	for rows.Next() {
-		var fila services.FilaProgreso
+		var fila servicios.FilaProgreso
 		var calculados, reconocidos sql.NullFloat64
 		if err := rows.Scan(
 			&fila.IDActividad, &fila.Estado, &calculados, &reconocidos,
 			&fila.CargaHorariaMinutos, &fila.Organizador, &fila.Semanas, &fila.HorasSemanales,
 		); err != nil {
 			_ = rows.Close()
-			return models.ProgresoCAE{}, fmt.Errorf("leer crédito de solicitud: %w", err)
+			return modelos.ProgresoCAE{}, fmt.Errorf("leer crédito de solicitud: %w", err)
 		}
 		if calculados.Valid {
 			fila.CreditosCalculados = &calculados.Float64
@@ -89,10 +89,10 @@ func (a *App) calcularProgreso(r *http.Request, idUsuario int) (models.ProgresoC
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()
-		return models.ProgresoCAE{}, fmt.Errorf("recorrer créditos por solicitud: %w", err)
+		return modelos.ProgresoCAE{}, fmt.Errorf("recorrer créditos por solicitud: %w", err)
 	}
 	if err := rows.Close(); err != nil {
-		return models.ProgresoCAE{}, fmt.Errorf("cerrar consulta de créditos por solicitud: %w", err)
+		return modelos.ProgresoCAE{}, fmt.Errorf("cerrar consulta de créditos por solicitud: %w", err)
 	}
-	return services.CalcularProgreso(services.ReglasDeActividades(), filas)
+	return servicios.CalcularProgreso(servicios.ReglasDeActividades(), filas)
 }

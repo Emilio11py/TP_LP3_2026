@@ -12,24 +12,25 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, TimeoutError, debounceTime, distinctUntilChanged, finalize, timeout } from 'rxjs';
-import { ActualizacionService } from '../../core/actualizacion.service';
-import { FechaPyPipe } from '../../shared/fecha-py.pipe';
-import { ProgresoCAEView } from '../../shared/progreso-cae/progreso-cae';
-import { nombreRol } from '../../shared/rol';
+import { ActualizacionService } from '../../nucleo/actualizacion.service';
+import { truncarUnDecimal } from '../../compartido/creditos';
+import { FechaPyPipe } from '../../compartido/fecha-py.pipe';
+import { ProgresoCAEView } from '../../compartido/progreso-cae/progreso-cae';
+import { nombreRol } from '../../compartido/rol';
 import {
   HistorialSolicitud,
   ProgresoCAE,
   ReglaActividad,
   SolicitudCAE,
-} from '../panel-estudiante/models/solicitud';
+} from '../panel-estudiante/modelos/solicitud';
 import { SolicitudesService } from '../panel-estudiante/solicitudes.service';
-import { AdminService } from './admin.service';
+import { AdministracionService } from './administracion.service';
 import {
   EstadoFiltro,
   FiltrosSolicitudes,
   ResumenAdministrativo,
   SeguimientoAlumno,
-} from './models/admin';
+} from './modelos/administracion';
 
 type PestanaAdmin = 'bandeja' | 'seguimiento';
 type AccionFormulario = 'aprobar' | 'rechazar' | 'reabrir' | '';
@@ -41,7 +42,7 @@ type AccionFormulario = 'aprobar' | 'rechazar' | 'reabrir' | '';
   templateUrl: './panel-administrativo.html',
 })
 export class PanelAdministrativo implements OnInit {
-  private readonly admin = inject(AdminService);
+  private readonly admin = inject(AdministracionService);
   private readonly solicitudesService = inject(SolicitudesService);
   private readonly actualizacion = inject(ActualizacionService);
   private readonly changeDetector = inject(ChangeDetectorRef);
@@ -278,7 +279,7 @@ export class PanelAdministrativo implements OnInit {
         this.errorAccion = 'Ingresa una cantidad válida de créditos.';
         return;
       }
-      const creditos = Math.trunc(entradaCreditos * 10) / 10;
+      const creditos = truncarUnDecimal(entradaCreditos);
       if (creditos !== this.solicitud.creditos_calculados && !this.justificacionAjuste.trim()) {
         this.errorAccion = 'La justificación del ajuste de créditos es obligatoria.';
         return;

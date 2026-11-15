@@ -32,9 +32,13 @@ El backend está hecho en Go y expone una API HTTP en el puerto `8080`. Al inici
 El código se organiza de esta manera:
 
 - `backend/cmd/api`: inicia la base de datos y el servidor HTTP.
-- `backend/internal/handlers`: define las rutas, valida las peticiones, aplica permisos y devuelve las respuestas.
-- `backend/internal/services`: contiene operaciones compartidas, como conexión y validación de SQLite y cálculo de créditos CAE.
-- `backend/internal/models`: define las estructuras de datos que usan las rutas y que se envían como JSON.
+- `backend/internal/controladores`: define las rutas, valida las peticiones, aplica permisos y devuelve las respuestas.
+- `backend/internal/servicios`: contiene operaciones compartidas, como conexión y validación de SQLite y cálculo de créditos CAE.
+- `backend/internal/modelos`: define las estructuras de datos que usan las rutas y que se envían como JSON.
+- `backend/cmd/asignar-rol`: asigna un rol administrativo a una cuenta activa.
+- `frontend/src/app/nucleo`: servicios de autenticación y actualización e interceptor de sesión.
+- `frontend/src/app/modulos`: paneles, gestión de usuarios y criterio CAE.
+- `frontend/src/app/compartido` y `frontend/src/app/modelos`: componentes, utilidades y modelos compartidos.
 
 Las rutas reciben datos, normalmente en JSON, y responden en JSON. Si ocurre un error, la respuesta incluye un campo `error` con un mensaje. Las operaciones que guardan una solicitud nueva escriben su cabecera y detalle juntos, para evitar que quede guardada solo una parte.
 
@@ -153,7 +157,7 @@ go run .\cmd\api
 Para asignar un rol administrativo a un usuario existente se puede usar el comando auxiliar desde `backend`:
 
 ```powershell
-go run .\cmd\set-role -documento NUMERO -rol dir_academica
+go run .\cmd\asignar-rol -documento NUMERO -rol dir_academica
 ```
 
 También se puede usar `dir_carrera` como rol. El comando requiere que el documento corresponda a una única cuenta activa.

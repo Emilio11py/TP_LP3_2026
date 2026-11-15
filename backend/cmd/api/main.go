@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"tp-backend/internal/handlers"
-	"tp-backend/internal/services"
+	"sistema-cae/internal/controladores"
+	"sistema-cae/internal/servicios"
 )
 
 // Prepara la base de datos y pone en marcha la API.
@@ -30,7 +30,7 @@ func main() {
 		log.Fatal(err)
 	}
 	log.Printf("Base de datos: %s", databasePath)
-	db, err := services.AbrirBaseDeDatos(context.Background(), databasePath)
+	db, err := servicios.AbrirBaseDeDatos(context.Background(), databasePath)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -42,20 +42,20 @@ func main() {
 			log.Printf("No se pudo cerrar la base de datos: %v", err)
 		}
 	}()
-	if err := services.ValidarEsquema(context.Background(), db); err != nil {
+	if err := servicios.ValidarEsquema(context.Background(), db); err != nil {
 		log.Fatal(err)
 	}
 	// Prepara la estructura que utiliza el flujo de aprobación de nuevos usuarios.
-	if err := services.AsegurarEsquemaGestionUsuarios(context.Background(), db); err != nil {
+	if err := servicios.AsegurarEsquemaGestionUsuarios(context.Background(), db); err != nil {
 		log.Fatal(err)
 	}
-	if err := services.AsegurarEsquemaSolicitudes(context.Background(), db); err != nil {
+	if err := servicios.AsegurarEsquemaSolicitudes(context.Background(), db); err != nil {
 		log.Fatal(err)
 	}
-	if err := services.AsegurarEsquemaPanelAdministrativo(context.Background(), db); err != nil {
+	if err := servicios.AsegurarEsquemaPanelAdministrativo(context.Background(), db); err != nil {
 		log.Fatal(err)
 	}
-	conteos, err := services.ContarDatosBase(context.Background(), db)
+	conteos, err := servicios.ContarDatosBase(context.Background(), db)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:              ":" + strings.TrimPrefix(obtenerValorDeEntornoOPredeterminado("PORT", "8080"), ":"),
-		Handler:           handlers.CrearEnrutador(db, obtenerValorDeEntornoOPredeterminado("FRONTEND_ORIGIN", "http://localhost:4200")),
+		Handler:           controladores.CrearEnrutador(db, obtenerValorDeEntornoOPredeterminado("FRONTEND_ORIGIN", "http://localhost:4200")),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	// Detecta Ctrl+C o la señal de cierre para terminar sin interrumpir peticiones activas.

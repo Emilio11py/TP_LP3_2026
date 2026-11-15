@@ -1,4 +1,4 @@
-package handlers
+package controladores
 
 import (
 	"context"
@@ -16,33 +16,33 @@ import (
 	"sync"
 	"time"
 
-	"tp-backend/internal/models"
-	"tp-backend/internal/services"
+	"sistema-cae/internal/modelos"
+	"sistema-cae/internal/servicios"
 )
 
-// maxDocumentSize es el límite de tamaño de cada archivo adjunto (5 MB).
-const maxDocumentSize = 5 << 20
+// tamanoMaximoDocumento es el límite de tamaño de cada archivo adjunto (5 MB).
+const tamanoMaximoDocumento = 5 << 20
 
-type App struct {
+type Aplicacion struct {
 	DB     *sql.DB
 	Origin string
 	// El mutex evita que dos peticiones lean o modifiquen sesiones al mismo tiempo.
 	mu sync.Mutex
 	// Las sesiones se guardan en memoria mientras la API está funcionando.
-	sessions map[string]session
+	sessions map[string]sesion
 }
 
-type session struct {
+type sesion struct {
 	userID  int
 	expires time.Time
 }
 
 // CrearEnrutador conecta cada ruta de la API con la función que la atiende.
 func CrearEnrutador(db *sql.DB, allowedOrigin string) http.Handler {
-	app := &App{
+	app := &Aplicacion{
 		DB:       db,
 		Origin:   allowedOrigin,
-		sessions: make(map[string]session),
+		sessions: make(map[string]sesion),
 	}
 	mux := http.NewServeMux()
 	// Cada ruta combina el método HTTP con la dirección que usa el frontend.
@@ -79,7 +79,7 @@ func CrearEnrutador(db *sql.DB, allowedOrigin string) http.Handler {
 }
 
 // configurarCORS permite las llamadas del frontend y responde las solicitudes previas del navegador.
-func (a *App) configurarCORS(next http.Handler) http.Handler {
+func (a *Aplicacion) configurarCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin != "" {
@@ -104,7 +104,7 @@ func (a *App) configurarCORS(next http.Handler) http.Handler {
 }
 
 // verificarEstado confirma que la API puede consultar la base de datos.
-func (a *App) verificarEstado(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) verificarEstado(w http.ResponseWriter, r *http.Request) {
 	if err := a.DB.PingContext(r.Context()); err != nil {
 		escribirError(w, http.StatusServiceUnavailable, "Base de datos no disponible")
 		return
@@ -113,7 +113,7 @@ func (a *App) verificarEstado(w http.ResponseWriter, r *http.Request) {
 }
 
 // iniciarSesion valida las credenciales y devuelve un token para las siguientes peticiones.
-func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 	var input struct {
 		NroCedula   string `json:"nro_cedula"`
 		Email       string `json:"email"`
@@ -133,7 +133,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var user models.Usuario
+	var user modelos.Usuario
 	var storedPassword string
 	query := `
 		SELECT ID_USUARIO, NRO_CEDULA, NOMBRES, APELLIDOS, CODIGO_MATRICULA,
@@ -166,11 +166,11 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !services.VerificarContrasena(input.Contrasenha, storedPassword) {
+	if !servicios.VerificarContrasena(input.Contrasenha, storedPassword) {
 		escribirError(w, http.StatusUnauthorized, "Credenciales incorrectas")
 		return
 	}
-	if services.EsHashAnterior(storedPassword) {
+	if servicios.EsHashAnterior(storedPassword) {
 		// Reemplaza el hash anterior por la contraseña validada, formato que reconoce la aplicación.
 		if _, err := a.DB.ExecContext(r.Context(),
 			"UPDATE USUARIOS SET CONTRASENHA = ? WHERE ID_USUARIO = ? AND CONTRASENHA = ?",
@@ -195,7 +195,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 			delete(a.sessions, existing)
 		}
 	}
-	a.sessions[token] = session{userID: user.IDUsuario, expires: time.Now().Add(12 * time.Hour)}
+	a.sessions[token] = sesion{userID: user.IDUsuario, expires: time.Now().Add(12 * time.Hour)}
 	a.mu.Unlock()
 
 	escribirJSON(w, http.StatusOK, map[string]interface{}{
@@ -205,7 +205,7 @@ func (a *App) iniciarSesion(w http.ResponseWriter, r *http.Request) {
 }
 
 // obtenerUsuarioActual devuelve los datos del usuario de la sesión activa.
-func (a *App) obtenerUsuarioActual(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) obtenerUsuarioActual(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if ok {
 		escribirJSON(w, http.StatusOK, user)
@@ -213,7 +213,7 @@ func (a *App) obtenerUsuarioActual(w http.ResponseWriter, r *http.Request) {
 }
 
 // cerrarSesion elimina el token de la sesión actual.
-func (a *App) cerrarSesion(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) cerrarSesion(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.obtenerUsuarioAutenticado(w, r); !ok {
 		return
 	}
@@ -225,7 +225,7 @@ func (a *App) cerrarSesion(w http.ResponseWriter, r *http.Request) {
 }
 
 // listarActividades devuelve las actividades habilitadas para los usuarios autenticados.
-func (a *App) listarActividades(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarActividades(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.obtenerUsuarioAutenticado(w, r); !ok {
 		return
 	}
@@ -242,10 +242,10 @@ func (a *App) listarActividades(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 
-	activities := make([]models.Actividad, 0)
+	activities := make([]modelos.Actividad, 0)
 	for rows.Next() {
 		// Cada fila de SQLite se convierte en el modelo que el frontend recibe como JSON.
-		var activity models.Actividad
+		var activity modelos.Actividad
 		if err := rows.Scan(&activity.IDActividad, &activity.NombreActividad, &activity.Activo); err != nil {
 			escribirError(w, http.StatusInternalServerError, "No se pudieron leer las actividades")
 			return
@@ -260,7 +260,7 @@ func (a *App) listarActividades(w http.ResponseWriter, r *http.Request) {
 }
 
 // listarSolicitudes devuelve todas las solicitudes a revisores y las propias a estudiantes.
-func (a *App) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -282,7 +282,7 @@ func (a *App) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	query := requestSelect
+	query := consultaSolicitudes
 	if len(condiciones) > 0 {
 		query += " WHERE " + strings.Join(condiciones, " AND ")
 	}
@@ -304,7 +304,7 @@ func (a *App) listarSolicitudes(w http.ResponseWriter, r *http.Request) {
 }
 
 // obtenerSolicitud busca una solicitud y comprueba que el usuario pueda verla.
-func (a *App) obtenerSolicitud(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) obtenerSolicitud(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -314,7 +314,7 @@ func (a *App) obtenerSolicitud(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusBadRequest, "ID de solicitud inválido")
 		return
 	}
-	query := requestSelect + " WHERE s.ID_SOLICITUD_CAE = ?"
+	query := consultaSolicitudes + " WHERE s.ID_SOLICITUD_CAE = ?"
 	args := []interface{}{id}
 	if !esRevisor(user.RoleAcceso) {
 		// Se filtra también por propietario para impedir consultar solicitudes ajenas.
@@ -334,7 +334,7 @@ func (a *App) obtenerSolicitud(w http.ResponseWriter, r *http.Request) {
 }
 
 // crearSolicitud valida los datos y guarda una nueva solicitud con estado pendiente.
-func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -442,7 +442,7 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 	} else if horas <= 0 && input.CargaHorariaMinutos > 0 {
 		horas = float64(input.CargaHorariaMinutos) / 60
 	}
-	creditos, err := services.CalcularCreditos(input.IDActividad, services.DatosCalculo{
+	creditos, err := servicios.CalcularCreditos(input.IDActividad, servicios.DatosCalculo{
 		Horas:          horas,
 		Organizador:    input.Organizador,
 		Semanas:        input.Semanas,
@@ -589,7 +589,7 @@ func (a *App) crearSolicitud(w http.ResponseWriter, r *http.Request) {
 }
 
 // resolverSolicitud permite a un revisor aprobar o rechazar una solicitud pendiente.
-func (a *App) resolverSolicitud(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) resolverSolicitud(w http.ResponseWriter, r *http.Request) {
 	usuario, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -615,7 +615,7 @@ func (a *App) resolverSolicitud(w http.ResponseWriter, r *http.Request) {
 }
 
 // listarDocumentos muestra los archivos asociados a una solicitud accesible.
-func (a *App) listarDocumentos(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarDocumentos(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -668,7 +668,7 @@ func (a *App) listarDocumentos(w http.ResponseWriter, r *http.Request) {
 }
 
 // subirDocumento valida y guarda un archivo asociado a una solicitud.
-func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) subirDocumento(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -687,12 +687,12 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request) {
 		escribirError(w, http.StatusNotFound, "Solicitud no encontrada")
 		return
 	}
-	if r.ContentLength > maxDocumentSize+(1<<20) {
+	if r.ContentLength > tamanoMaximoDocumento+(1<<20) {
 		escribirError(w, http.StatusRequestEntityTooLarge, "El documento supera el límite de 5 MB")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxDocumentSize+(1<<20))
-	if err := r.ParseMultipartForm(maxDocumentSize); err != nil {
+	r.Body = http.MaxBytesReader(w, r.Body, tamanoMaximoDocumento+(1<<20))
+	if err := r.ParseMultipartForm(tamanoMaximoDocumento); err != nil {
 		var maxBytesError *http.MaxBytesError
 		if errors.As(err, &maxBytesError) {
 			escribirError(w, http.StatusRequestEntityTooLarge, "El documento supera el límite de 5 MB")
@@ -709,12 +709,12 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxDocumentSize+1))
+	data, err := io.ReadAll(io.LimitReader(file, tamanoMaximoDocumento+1))
 	if err != nil {
 		escribirError(w, http.StatusBadRequest, "No se pudo leer el documento")
 		return
 	}
-	if len(data) == 0 || len(data) > maxDocumentSize {
+	if len(data) == 0 || len(data) > tamanoMaximoDocumento {
 		escribirError(w, http.StatusRequestEntityTooLarge, "El documento debe pesar entre 1 byte y 5 MB")
 		return
 	}
@@ -743,7 +743,7 @@ func (a *App) subirDocumento(w http.ResponseWriter, r *http.Request) {
 }
 
 // descargarDocumento entrega un archivo si el usuario puede acceder a su solicitud.
-func (a *App) descargarDocumento(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) descargarDocumento(w http.ResponseWriter, r *http.Request) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -790,11 +790,11 @@ func (a *App) descargarDocumento(w http.ResponseWriter, r *http.Request) {
 }
 
 // obtenerUsuarioAutenticado valida el token y carga el usuario que lo utiliza.
-func (a *App) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) (models.Usuario, bool) {
+func (a *Aplicacion) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) (modelos.Usuario, bool) {
 	token := obtenerTokenAutorizacion(r)
 	if token == "" {
 		escribirError(w, http.StatusUnauthorized, "Se requiere autenticación")
-		return models.Usuario{}, false
+		return modelos.Usuario{}, false
 	}
 	a.mu.Lock()
 	// El mapa no es seguro para concurrencia, por eso se consulta bajo el mutex.
@@ -807,9 +807,9 @@ func (a *App) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) 
 	a.mu.Unlock()
 	if !exists {
 		escribirError(w, http.StatusUnauthorized, "La sesión expiró o no es válida")
-		return models.Usuario{}, false
+		return modelos.Usuario{}, false
 	}
-	var user models.Usuario
+	var user modelos.Usuario
 	// Se vuelve a leer el usuario para reconocer cambios de rol o desactivaciones recientes.
 	err := a.DB.QueryRowContext(r.Context(), `
 		SELECT ID_USUARIO, NRO_CEDULA, NOMBRES, APELLIDOS, CODIGO_MATRICULA,
@@ -826,17 +826,17 @@ func (a *App) obtenerUsuarioAutenticado(w http.ResponseWriter, r *http.Request) 
 		delete(a.sessions, token)
 		a.mu.Unlock()
 		escribirError(w, http.StatusUnauthorized, "El usuario ya no está activo")
-		return models.Usuario{}, false
+		return modelos.Usuario{}, false
 	}
 	if err != nil {
 		escribirError(w, http.StatusInternalServerError, "No se pudo validar la sesión")
-		return models.Usuario{}, false
+		return modelos.Usuario{}, false
 	}
 	return user, true
 }
 
 // puedeAccederSolicitud comprueba que la solicitud pertenezca al usuario o que este sea revisor.
-func (a *App) puedeAccederSolicitud(r *http.Request, user models.Usuario, requestID int) (bool, error) {
+func (a *Aplicacion) puedeAccederSolicitud(r *http.Request, user modelos.Usuario, requestID int) (bool, error) {
 	query := "SELECT 1 FROM SOLICITUDES_CAES WHERE ID_SOLICITUD_CAE = ?"
 	args := []interface{}{requestID}
 	if !esRevisor(user.RoleAcceso) {
@@ -853,7 +853,7 @@ func (a *App) puedeAccederSolicitud(r *http.Request, user models.Usuario, reques
 }
 
 // La consulta base reúne cabecera, detalle y datos de quien envió la solicitud.
-const requestSelect = `
+const consultaSolicitudes = `
 	SELECT s.ID_SOLICITUD_CAE, substr(CAST(s.FECHA_SOLICITUD AS TEXT), 1, 10),
 	       substr(CAST(s.HORA_SOLICITUD AS TEXT), 1, 5),
 	       s.ID_ACTIVIDAD, s.ID_USUARIO_SOLICITA, s.ESTADO_SOLICITUD,
@@ -879,7 +879,7 @@ const requestSelect = `
 `
 
 // consultarSolicitudes ejecuta la consulta y convierte sus filas en solicitudes.
-func (a *App) consultarSolicitudes(r *http.Request, query string, args ...interface{}) ([]models.SolicitudCAE, error) {
+func (a *Aplicacion) consultarSolicitudes(r *http.Request, query string, args ...interface{}) ([]modelos.SolicitudCAE, error) {
 	return consultarSolicitudesConQuery(r.Context(), a.DB, query, args...)
 }
 
@@ -892,15 +892,15 @@ func consultarSolicitudesConQuery(
 	queryer solicitudQueryer,
 	query string,
 	args ...interface{},
-) ([]models.SolicitudCAE, error) {
+) ([]modelos.SolicitudCAE, error) {
 	rows, err := queryer.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	requests := make([]models.SolicitudCAE, 0)
+	requests := make([]modelos.SolicitudCAE, 0)
 	for rows.Next() {
-		var item models.SolicitudCAE
+		var item modelos.SolicitudCAE
 		var creditosReconocidos sql.NullFloat64
 		if err := rows.Scan(
 			&item.IDSolicitudCAE, &item.FechaSolicitud, &item.HoraSolicitud,

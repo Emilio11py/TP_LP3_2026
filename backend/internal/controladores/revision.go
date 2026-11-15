@@ -1,4 +1,4 @@
-package handlers
+package controladores
 
 import (
 	"database/sql"
@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"tp-backend/internal/models"
-	"tp-backend/internal/services"
+	"sistema-cae/internal/modelos"
+	"sistema-cae/internal/servicios"
 )
 
 type estadoSolicitudEntrada struct {
@@ -36,7 +36,7 @@ type solicitudParaActualizar struct {
 }
 
 // cambiarEstadoSolicitud permite a un revisor actualizar el estado de una solicitud.
-func (a *App) cambiarEstadoSolicitud(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) cambiarEstadoSolicitud(w http.ResponseWriter, r *http.Request) {
 	usuario, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
 		return
@@ -58,14 +58,14 @@ func (a *App) cambiarEstadoSolicitud(w http.ResponseWriter, r *http.Request) {
 	escribirJSON(w, http.StatusOK, solicitud)
 }
 
-func (a *App) actualizarEstadoSolicitud(
+func (a *Aplicacion) actualizarEstadoSolicitud(
 	r *http.Request,
-	usuario models.Usuario,
+	usuario modelos.Usuario,
 	entrada estadoSolicitudEntrada,
-) (models.SolicitudCAE, int, string) {
+) (modelos.SolicitudCAE, int, string) {
 	id, valid := obtenerIDDeRuta(r)
 	if !valid {
-		return models.SolicitudCAE{}, http.StatusBadRequest, "ID de solicitud inválido"
+		return modelos.SolicitudCAE{}, http.StatusBadRequest, "ID de solicitud inválido"
 	}
 	estadoNuevo := strings.ToUpper(strings.TrimSpace(entrada.Estado))
 	if estadoNuevo == "" {
@@ -74,18 +74,18 @@ func (a *App) actualizarEstadoSolicitud(
 	observacion := strings.TrimSpace(entrada.Observaciones)
 	justificacion := strings.TrimSpace(entrada.JustificacionAjuste)
 	if !estadoSolicitudValido(estadoNuevo) {
-		return models.SolicitudCAE{}, http.StatusBadRequest, "El estado debe ser PENDIENTE, EN_REVISION, APROBADO o RECHAZADO"
+		return modelos.SolicitudCAE{}, http.StatusBadRequest, "El estado debe ser PENDIENTE, EN_REVISION, APROBADO o RECHAZADO"
 	}
 	if utf8.RuneCountInString(observacion) > 256 || utf8.RuneCountInString(justificacion) > 256 {
-		return models.SolicitudCAE{}, http.StatusBadRequest, "Las observaciones y justificaciones no pueden superar 256 caracteres"
+		return modelos.SolicitudCAE{}, http.StatusBadRequest, "Las observaciones y justificaciones no pueden superar 256 caracteres"
 	}
 	if estadoNuevo == "RECHAZADO" && observacion == "" {
-		return models.SolicitudCAE{}, http.StatusBadRequest, "El motivo del rechazo es obligatorio"
+		return modelos.SolicitudCAE{}, http.StatusBadRequest, "El motivo del rechazo es obligatorio"
 	}
 
 	tx, err := a.DB.BeginTx(r.Context(), nil)
 	if err != nil {
-		return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo iniciar la transacción"
+		return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo iniciar la transacción"
 	}
 	defer tx.Rollback()
 
@@ -107,48 +107,48 @@ func (a *App) actualizarEstadoSolicitud(
 		&solicitud.HorasSemanales, &solicitud.Organizador,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
-		return models.SolicitudCAE{}, http.StatusNotFound, "Solicitud no encontrada"
+		return modelos.SolicitudCAE{}, http.StatusNotFound, "Solicitud no encontrada"
 	}
 	if err != nil {
-		return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo consultar la solicitud"
+		return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo consultar la solicitud"
 	}
 	solicitud.Estado = strings.ToUpper(strings.TrimSpace(estadoOriginal))
 	reapertura := (solicitud.Estado == "APROBADO" || solicitud.Estado == "RECHAZADO") && estadoNuevo == "EN_REVISION"
 	if !transicionPermitida(solicitud.Estado, estadoNuevo) {
-		return models.SolicitudCAE{}, http.StatusConflict, "La transición de estado no está permitida"
+		return modelos.SolicitudCAE{}, http.StatusConflict, "La transición de estado no está permitida"
 	}
 	if reapertura && observacion == "" {
-		return models.SolicitudCAE{}, http.StatusBadRequest, "El motivo de la reapertura es obligatorio"
+		return modelos.SolicitudCAE{}, http.StatusBadRequest, "El motivo de la reapertura es obligatorio"
 	}
 
 	var creditosReconocidos float64
 	if estadoNuevo == "APROBADO" {
 		calculados, err := creditosSolicitud(solicitud)
 		if err != nil {
-			return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudieron calcular los créditos de la solicitud"
+			return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudieron calcular los créditos de la solicitud"
 		}
 		creditosReconocidos = calculados
 		if entrada.CreditosReconocidos != nil {
 			if *entrada.CreditosReconocidos < 0 ||
 				math.IsNaN(*entrada.CreditosReconocidos) ||
 				math.IsInf(*entrada.CreditosReconocidos, 0) {
-				return models.SolicitudCAE{}, http.StatusBadRequest, "Los créditos reconocidos deben ser un número mayor o igual a cero"
+				return modelos.SolicitudCAE{}, http.StatusBadRequest, "Los créditos reconocidos deben ser un número mayor o igual a cero"
 			}
-			creditosReconocidos = math.Trunc(*entrada.CreditosReconocidos*10) / 10
+			creditosReconocidos = servicios.TruncarUnDecimal(*entrada.CreditosReconocidos)
 		}
-		regla, existe := services.ReglaDeActividad(solicitud.IDActividad)
+		regla, existe := servicios.ReglaDeActividad(solicitud.IDActividad)
 		if !existe {
-			return models.SolicitudCAE{}, http.StatusBadRequest, "La actividad de la solicitud no es válida"
+			return modelos.SolicitudCAE{}, http.StatusBadRequest, "La actividad de la solicitud no es válida"
 		}
 		tope := regla.TopeAcumulado
 		if regla.TopePorSolicitud > 0 && regla.TopePorSolicitud < tope {
 			tope = regla.TopePorSolicitud
 		}
 		if creditosReconocidos > tope {
-			return models.SolicitudCAE{}, http.StatusBadRequest, "Los créditos reconocidos superan el tope permitido para la actividad"
+			return modelos.SolicitudCAE{}, http.StatusBadRequest, "Los créditos reconocidos superan el tope permitido para la actividad"
 		}
 		if creditosReconocidos != calculados && justificacion == "" {
-			return models.SolicitudCAE{}, http.StatusBadRequest, "La justificación del ajuste de créditos es obligatoria"
+			return modelos.SolicitudCAE{}, http.StatusBadRequest, "La justificación del ajuste de créditos es obligatoria"
 		}
 		if creditosReconocidos == calculados {
 			justificacion = ""
@@ -171,10 +171,10 @@ func (a *App) actualizarEstadoSolicitud(
 			  AND substr(CAST(d.FECHA_ACTIVIDAD AS TEXT), 1, 10) = ?
 		`, solicitud.IDUsuarioSolicita, solicitud.IDActividad, id, nombreActividad, solicitud.FechaActividad).Scan(&duplicada)
 		if err != nil {
-			return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo comprobar si la actividad ya fue reconocida"
+			return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo comprobar si la actividad ya fue reconocida"
 		}
 		if duplicada > 0 {
-			return models.SolicitudCAE{}, http.StatusConflict, "Esta actividad ya fue reconocida para el alumno"
+			return modelos.SolicitudCAE{}, http.StatusConflict, "Esta actividad ya fue reconocida para el alumno"
 		}
 	}
 
@@ -222,14 +222,14 @@ func (a *App) actualizarEstadoSolicitud(
 		`, estadoNuevo, observacion, id, estadoOriginal)
 	}
 	if err != nil {
-		return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo actualizar la solicitud"
+		return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo actualizar la solicitud"
 	}
 	cambiadas, err := resultado.RowsAffected()
 	if err != nil {
-		return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo confirmar el cambio de estado"
+		return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo confirmar el cambio de estado"
 	}
 	if cambiadas == 0 {
-		return models.SolicitudCAE{}, http.StatusConflict, "La solicitud cambió mientras la revisabas; actualizá e intentá de nuevo"
+		return modelos.SolicitudCAE{}, http.StatusConflict, "La solicitud cambió mientras la revisabas; actualizá e intentá de nuevo"
 	}
 	observacionHistorial := nullSiVacio(observacion)
 	if _, err := tx.ExecContext(r.Context(), `
@@ -237,16 +237,16 @@ func (a *App) actualizarEstadoSolicitud(
 			(ID_SOLICITUD_CAE, ESTADO_ANTERIOR, ESTADO_NUEVO, ID_USUARIO, FECHA_HORA, OBSERVACION)
 		VALUES (?, ?, ?, ?, ?, ?)
 	`, id, solicitud.Estado, estadoNuevo, usuario.IDUsuario, ahora.Format("2006-01-02 15:04:05"), observacionHistorial); err != nil {
-		return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo guardar el historial de la solicitud"
+		return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo guardar el historial de la solicitud"
 	}
 	actualizada, err := consultarSolicitudesConQuery(
-		r.Context(), tx, requestSelect+" WHERE s.ID_SOLICITUD_CAE = ?", id,
+		r.Context(), tx, consultaSolicitudes+" WHERE s.ID_SOLICITUD_CAE = ?", id,
 	)
 	if err != nil || len(actualizada) != 1 {
-		return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo preparar la respuesta de la solicitud"
+		return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo preparar la respuesta de la solicitud"
 	}
 	if err := tx.Commit(); err != nil {
-		return models.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo confirmar el cambio de estado"
+		return modelos.SolicitudCAE{}, http.StatusInternalServerError, "No se pudo confirmar el cambio de estado"
 	}
 	return actualizada[0], http.StatusOK, ""
 }
@@ -275,10 +275,10 @@ func transicionPermitida(actual, nuevo string) bool {
 
 func creditosSolicitud(solicitud solicitudParaActualizar) (float64, error) {
 	if solicitud.CreditosCalculados.Valid {
-		return math.Trunc(solicitud.CreditosCalculados.Float64*10) / 10, nil
+		return servicios.TruncarUnDecimal(solicitud.CreditosCalculados.Float64), nil
 	}
 	horas := float64(solicitud.CargaHorariaMinutos) / 60
-	datos := services.DatosCalculo{Horas: horas, Organizador: solicitud.Organizador}
+	datos := servicios.DatosCalculo{Horas: horas, Organizador: solicitud.Organizador}
 	if solicitud.IDActividad == 1 || solicitud.IDActividad == 4 {
 		datos.Semanas = solicitud.Semanas
 		datos.HorasSemanales = solicitud.HorasSemanales
@@ -289,7 +289,7 @@ func creditosSolicitud(solicitud solicitudParaActualizar) (float64, error) {
 			datos.HorasSemanales = horas
 		}
 	}
-	return services.CalcularCreditos(solicitud.IDActividad, datos)
+	return servicios.CalcularCreditos(solicitud.IDActividad, datos)
 }
 
 func nullSiVacio(valor string) interface{} {

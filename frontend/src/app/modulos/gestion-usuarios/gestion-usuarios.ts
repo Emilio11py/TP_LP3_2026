@@ -3,11 +3,16 @@ import { ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TimeoutError, finalize, timeout } from 'rxjs';
-import { ActualizacionService } from '../../core/actualizacion.service';
-import { DatosUsuario, Usuario, UsuarioPendiente } from '../../models/usuario';
-import { FechaPyPipe } from '../../shared/fecha-py.pipe';
-import { nombreRol as traducirRol } from '../../shared/rol';
+import { ActualizacionService } from '../../nucleo/actualizacion.service';
+import { DatosUsuario, Usuario, UsuarioPendiente } from '../../modelos/usuario';
+import { FechaPyPipe } from '../../compartido/fecha-py.pipe';
+import { nombreRol as traducirRol } from '../../compartido/rol';
 import { UsuariosService } from './usuarios.service';
+
+type EstadoSolicitud = 'APROBADO' | 'RECHAZADO' | 'PENDIENTE';
+type ConfirmacionGestion =
+  | { tipo: 'eliminar'; mensaje: string; usuario: Usuario }
+  | { tipo: 'estado'; mensaje: string; solicitud: UsuarioPendiente; estado: EstadoSolicitud };
 
 @Component({
   imports: [FechaPyPipe, FormsModule],
@@ -29,6 +34,7 @@ export class GestionUsuarios implements OnInit {
   protected editandoId = 0;
   protected crearAbierto = false;
   protected pendientesAbiertos = false;
+  protected confirmacion: ConfirmacionGestion | null = null;
   protected mostrarContrasenhaNueva = false;
   protected mostrarContrasenhaEdicion = false;
   protected cargando = false;
@@ -240,9 +246,31 @@ export class GestionUsuarios implements OnInit {
   }
 
   protected eliminar(usuario: Usuario): void {
-    if (!window.confirm(`¿Estás seguro de que deseas eliminar a ${usuario.nombres} ${usuario.apellidos}?`)) {
+    this.confirmacion = {
+      tipo: 'eliminar',
+      mensaje: `¿Estás seguro de que deseas eliminar a ${usuario.nombres} ${usuario.apellidos}?`,
+      usuario,
+    };
+  }
+
+  protected confirmarAccion(): void {
+    if (!this.confirmacion || this.cargando) {
       return;
     }
+    const confirmacion = this.confirmacion;
+    this.confirmacion = null;
+    if (confirmacion.tipo === 'eliminar') {
+      this.ejecutarEliminacion(confirmacion.usuario);
+    } else {
+      this.ejecutarCambioEstado(confirmacion.solicitud, confirmacion.estado);
+    }
+  }
+
+  protected cancelarConfirmacion(): void {
+    this.confirmacion = null;
+  }
+
+  private ejecutarEliminacion(usuario: Usuario): void {
     this.cargando = true;
     this.usuariosService.eliminar(usuario.id_usuario).pipe(
       timeout({ first: 15000 }),
@@ -273,11 +301,17 @@ export class GestionUsuarios implements OnInit {
     }
   }
 
-  protected cambiarEstado(solicitud: UsuarioPendiente, estado: 'APROBADO' | 'RECHAZADO' | 'PENDIENTE'): void {
+  protected cambiarEstado(solicitud: UsuarioPendiente, estado: EstadoSolicitud): void {
     const accion = estado === 'APROBADO' ? 'aceptar' : estado === 'RECHAZADO' ? 'rechazar' : 'volver a pendiente';
-    if (!window.confirm(`¿Estás seguro de que deseas ${accion} esta solicitud?`)) {
-      return;
-    }
+    this.confirmacion = {
+      tipo: 'estado',
+      mensaje: `¿Estás seguro de que deseas ${accion} esta solicitud?`,
+      solicitud,
+      estado,
+    };
+  }
+
+  private ejecutarCambioEstado(solicitud: UsuarioPendiente, estado: EstadoSolicitud): void {
     this.cargando = true;
     this.usuariosService.cambiarEstadoSolicitud(solicitud.id, estado).pipe(
       timeout({ first: 15000 }),

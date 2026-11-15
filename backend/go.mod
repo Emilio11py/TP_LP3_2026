@@ -1,4 +1,4 @@
-module tp-backend
+module sistema-cae
 
 go 1.27.1
 

@@ -1,14 +1,14 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { API_URL, AuthService } from '../../core/auth.service';
+import { API_URL, AutenticacionService } from '../../nucleo/autenticacion.service';
 import { SolicitudesService } from '../panel-estudiante/solicitudes.service';
-import { ResumenAdministrativo, SeguimientoAlumno } from './models/admin';
+import { ResumenAdministrativo, SeguimientoAlumno } from './modelos/administracion';
 
 @Injectable({ providedIn: 'root' })
-export class AdminService {
+export class AdministracionService {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
+  private readonly auth = inject(AutenticacionService);
   private readonly solicitudes = inject(SolicitudesService);
 
   resumen(): Observable<ResumenAdministrativo> {

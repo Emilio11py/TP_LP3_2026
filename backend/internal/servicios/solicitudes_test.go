@@ -1,4 +1,4 @@
-package services
+package servicios
 
 import (
 	"path/filepath"
@@ -46,6 +46,10 @@ func TestAsegurarEsquemaSolicitudesEsAditivoEIdempotente(t *testing.T) {
 			t.Fatal(err)
 		}
 		columnas[nombre] = true
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		t.Fatalf("iterar columnas de DETALLE_SOLICITUDES_CAES: %v", err)
 	}
 	if err := rows.Close(); err != nil {
 		t.Fatal(err)

@@ -1,10 +1,10 @@
 import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { catchError, throwError } from 'rxjs';
-import { API_URL, AuthService } from './auth.service';
+import { API_URL, AutenticacionService } from './autenticacion.service';
 
-export const sessionInterceptor: HttpInterceptorFn = (request, next) => {
-  const auth = inject(AuthService);
+export const sesionInterceptor: HttpInterceptorFn = (request, next) => {
+  const auth = inject(AutenticacionService);
   return next(request).pipe(
     catchError((error: unknown) => {
       if (

@@ -1,15 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { map, Observable } from 'rxjs';
-import { AuthService } from '../../core/auth.service';
-import { DatosUsuario, Usuario, UsuarioPendiente } from '../../models/usuario';
+import { AutenticacionService } from '../../nucleo/autenticacion.service';
+import { DatosUsuario, Usuario, UsuarioPendiente } from '../../modelos/usuario';
 
 const API_URL = 'http://localhost:8080/api/usuarios';
 
 @Injectable({ providedIn: 'root' })
 export class UsuariosService {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
+  private readonly auth = inject(AutenticacionService);
 
   listar(): Observable<Usuario[]> {
     return this.http.get<Usuario[]>(API_URL, { headers: this.auth.encabezadosAutorizacion() });

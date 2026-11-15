@@ -1,4 +1,4 @@
-package handlers
+package controladores
 
 import (
 	"bytes"
@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"tp-backend/internal/services"
+	"sistema-cae/internal/servicios"
 )
 
 // TestCicloDeVidaSolicitud comprueba el recorrido de una solicitud y sus documentos.
@@ -918,7 +918,7 @@ func TestRegistroYAdministracionUsuarios(t *testing.T) {
 // crearBaseDeDatosDePrueba prepara una base SQLite temporal con datos de ejemplo.
 func crearBaseDeDatosDePrueba(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := services.AbrirBaseDeDatos(t.Context(), filepath.Join(t.TempDir(), "test.db"))
+	db, err := servicios.AbrirBaseDeDatos(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -996,16 +996,16 @@ func crearBaseDeDatosDePrueba(t *testing.T) *sql.DB {
 			t.Fatal(err)
 		}
 	}
-	if err := services.ValidarEsquema(t.Context(), db); err != nil {
+	if err := servicios.ValidarEsquema(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
-	if err := services.AsegurarEsquemaGestionUsuarios(t.Context(), db); err != nil {
+	if err := servicios.AsegurarEsquemaGestionUsuarios(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
-	if err := services.AsegurarEsquemaSolicitudes(t.Context(), db); err != nil {
+	if err := servicios.AsegurarEsquemaSolicitudes(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
-	if err := services.AsegurarEsquemaPanelAdministrativo(t.Context(), db); err != nil {
+	if err := servicios.AsegurarEsquemaPanelAdministrativo(t.Context(), db); err != nil {
 		t.Fatal(err)
 	}
 	return db

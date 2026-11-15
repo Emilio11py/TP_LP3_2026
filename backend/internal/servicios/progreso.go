@@ -1,11 +1,11 @@
-package services
+package servicios
 
 import (
 	"fmt"
 	"math"
 	"strings"
 
-	"tp-backend/internal/models"
+	"sistema-cae/internal/modelos"
 )
 
 // FilaProgreso contiene los datos de una solicitud ya leída desde SQLite.
@@ -21,14 +21,14 @@ type FilaProgreso struct {
 }
 
 // CalcularProgreso resume solicitudes leídas previamente, sin consultar la base.
-func CalcularProgreso(reglas []ReglaActividad, filas []FilaProgreso) (models.ProgresoCAE, error) {
-	progreso := models.ProgresoCAE{
+func CalcularProgreso(reglas []ReglaActividad, filas []FilaProgreso) (modelos.ProgresoCAE, error) {
+	progreso := modelos.ProgresoCAE{
 		Meta:         20,
-		PorActividad: make([]models.ProgresoActividad, len(reglas)),
+		PorActividad: make([]modelos.ProgresoActividad, len(reglas)),
 	}
 	indices := make(map[int]int, len(reglas))
 	for i, regla := range reglas {
-		progreso.PorActividad[i] = models.ProgresoActividad{
+		progreso.PorActividad[i] = modelos.ProgresoActividad{
 			IDActividad: regla.IDActividad,
 			Nombre:      regla.Nombre,
 			Tope:        regla.TopeAcumulado,
@@ -55,7 +55,7 @@ func CalcularProgreso(reglas []ReglaActividad, filas []FilaProgreso) (models.Pro
 		}
 		creditos, err := creditoFilaProgreso(fila)
 		if err != nil {
-			return models.ProgresoCAE{}, fmt.Errorf("calcular créditos de actividad %d: %w", fila.IDActividad, err)
+			return modelos.ProgresoCAE{}, fmt.Errorf("calcular créditos de actividad %d: %w", fila.IDActividad, err)
 		}
 		actividad := &progreso.PorActividad[indice]
 		actividad.CantidadSolicitudes++

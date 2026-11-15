@@ -10,8 +10,8 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TimeoutError, finalize, timeout } from 'rxjs';
-import { ActualizacionService } from '../../core/actualizacion.service';
-import { ReglaActividad } from '../panel-estudiante/models/solicitud';
+import { ActualizacionService } from '../../nucleo/actualizacion.service';
+import { ReglaActividad } from '../panel-estudiante/modelos/solicitud';
 import { SolicitudesService } from '../panel-estudiante/solicitudes.service';
 
 @Component({

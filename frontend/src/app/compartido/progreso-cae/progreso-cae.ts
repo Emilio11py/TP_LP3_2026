@@ -4,7 +4,7 @@ import {
   ProgresoCAE,
   ReglaActividad,
   SolicitudCAE,
-} from '../../features/panel-estudiante/models/solicitud';
+} from '../../modulos/panel-estudiante/modelos/solicitud';
 
 @Component({
   imports: [FechaPyPipe],

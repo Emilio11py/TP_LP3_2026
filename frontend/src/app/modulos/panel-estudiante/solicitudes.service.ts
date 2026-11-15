@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AuthService, API_URL } from '../../core/auth.service';
+import { AutenticacionService, API_URL } from '../../nucleo/autenticacion.service';
 import {
   DatosSolicitud,
   DocumentoSolicitud,
@@ -11,14 +11,14 @@ import {
   ReglaActividad,
   SolicitudCAE,
   SolicitudCreada,
-} from './models/solicitud';
+} from './modelos/solicitud';
 
 const SOLICITUDES_URL = `${API_URL}/solicitudes`;
 
 @Injectable({ providedIn: 'root' })
 export class SolicitudesService {
   private readonly http = inject(HttpClient);
-  private readonly auth = inject(AuthService);
+  private readonly auth = inject(AutenticacionService);
 
   listar(): Observable<SolicitudCAE[]> {
     return this.http.get<SolicitudCAE[]>(SOLICITUDES_URL, {

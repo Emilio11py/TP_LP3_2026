@@ -10,11 +10,12 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TimeoutError, finalize, forkJoin, timeout } from 'rxjs';
-import { ActualizacionService } from '../../core/actualizacion.service';
-import { AuthService } from '../../core/auth.service';
-import { FechaPyPipe } from '../../shared/fecha-py.pipe';
-import { ProgresoCAEView } from '../../shared/progreso-cae/progreso-cae';
-import { nombreRol as traducirRol } from '../../shared/rol';
+import { ActualizacionService } from '../../nucleo/actualizacion.service';
+import { AutenticacionService } from '../../nucleo/autenticacion.service';
+import { truncarUnDecimal } from '../../compartido/creditos';
+import { FechaPyPipe } from '../../compartido/fecha-py.pipe';
+import { ProgresoCAEView } from '../../compartido/progreso-cae/progreso-cae';
+import { nombreRol as traducirRol } from '../../compartido/rol';
 import {
   DatosSolicitud,
   DocumentoSolicitud,
@@ -24,7 +25,7 @@ import {
   ProgresoCAE,
   ReglaActividad,
   SolicitudCAE,
-} from './models/solicitud';
+} from './modelos/solicitud';
 import { SolicitudesService } from './solicitudes.service';
 
 type PestanaPanel = 'progreso' | 'solicitudes';
@@ -46,7 +47,7 @@ interface VistaPreviaCAE {
 })
 export class PanelEstudiante implements OnInit {
   private readonly solicitudesService = inject(SolicitudesService);
-  private readonly auth = inject(AuthService);
+  private readonly auth = inject(AutenticacionService);
   private readonly actualizacion = inject(ActualizacionService);
   private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly destroyRef = inject(DestroyRef);
@@ -576,13 +577,13 @@ export class PanelEstudiante implements OnInit {
           : regla.horas_por_credito;
       formula =
         tasa > 0
-          ? `${horas || 0} h ÷ ${tasa} = ${this.formatearCAE(this.truncarUnDecimal(horas / tasa))} CAE`
+          ? `${horas || 0} h ÷ ${tasa} = ${this.formatearCAE(truncarUnDecimal(horas / tasa))} CAE`
           : 'Selecciona el organizador para ver la tasa de reconocimiento.';
     }
     if (!(horas > 0) || !(tasa > 0) || !Number.isFinite(horas)) {
       return { estimado: 0, computable: 0, formula, valida: false };
     }
-    let estimado = this.truncarUnDecimal(horas / tasa);
+    let estimado = truncarUnDecimal(horas / tasa);
     if (regla.tope_por_solicitud && estimado > regla.tope_por_solicitud) {
       estimado = regla.tope_por_solicitud;
       formula += ` (máximo ${this.formatearCAE(regla.tope_por_solicitud)} CAE por trabajo)`;
@@ -1003,10 +1004,6 @@ export class PanelEstudiante implements OnInit {
     const mes = String(fecha.getMonth() + 1).padStart(2, '0');
     const dia = String(fecha.getDate()).padStart(2, '0');
     return `${año}-${mes}-${dia}`;
-  }
-
-  private truncarUnDecimal(valor: number): number {
-    return Math.trunc(valor * 10) / 10;
   }
 
   private fechaOrden(solicitud: SolicitudCAE): string {

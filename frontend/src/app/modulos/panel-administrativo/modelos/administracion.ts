@@ -1,4 +1,4 @@
-import { ProgresoActividad, SolicitudCAE } from '../../panel-estudiante/models/solicitud';
+import { ProgresoActividad, SolicitudCAE } from '../../panel-estudiante/modelos/solicitud';
 
 export interface ResumenAdministrativo {
   pendientes: number;

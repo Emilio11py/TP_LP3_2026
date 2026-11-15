@@ -1,4 +1,4 @@
-package handlers
+package controladores
 
 import (
 	"database/sql"
@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"tp-backend/internal/models"
+	"sistema-cae/internal/modelos"
 )
 
-type userInput struct {
+type entradaUsuario struct {
 	NroCedula       string `json:"nro_cedula"`
 	Nombres         string `json:"nombres"`
 	Apellidos       string `json:"apellidos"`
@@ -26,7 +26,7 @@ type userInput struct {
 }
 
 // registrarUsuario recibe una solicitud para crear una cuenta de estudiante.
-func (a *App) registrarUsuario(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) registrarUsuario(w http.ResponseWriter, r *http.Request) {
 	input, user, err := leerDatosUsuario(w, r, true)
 	if err != nil {
 		return
@@ -80,7 +80,7 @@ func (a *App) registrarUsuario(w http.ResponseWriter, r *http.Request) {
 }
 
 // listarUsuarios devuelve las cuentas registradas a un usuario revisor.
-func (a *App) listarUsuarios(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarUsuarios(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.exigirRevisor(w, r); !ok {
 		return
 	}
@@ -94,10 +94,10 @@ func (a *App) listarUsuarios(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
-	users := make([]models.Usuario, 0)
+	users := make([]modelos.Usuario, 0)
 	for rows.Next() {
 		// El listado carga solo datos de perfil, nunca el valor de contraseña.
-		var user models.Usuario
+		var user modelos.Usuario
 		if err := rows.Scan(&user.IDUsuario, &user.NroCedula, &user.Nombres,
 			&user.Apellidos, &user.CodigoMatricula, &user.Email,
 			&user.TelefonoCelular, &user.RoleAcceso, &user.Carrera, &user.Activo); err != nil {
@@ -114,7 +114,7 @@ func (a *App) listarUsuarios(w http.ResponseWriter, r *http.Request) {
 }
 
 // crearUsuario permite a un revisor agregar una cuenta directamente.
-func (a *App) crearUsuario(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) crearUsuario(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.exigirRevisor(w, r); !ok {
 		return
 	}
@@ -157,7 +157,7 @@ func (a *App) crearUsuario(w http.ResponseWriter, r *http.Request) {
 }
 
 // modificarUsuario actualiza los datos, el rol o la contraseña de una cuenta.
-func (a *App) modificarUsuario(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) modificarUsuario(w http.ResponseWriter, r *http.Request) {
 	reviewer, ok := a.exigirRevisor(w, r)
 	if !ok {
 		return
@@ -260,7 +260,7 @@ func (a *App) modificarUsuario(w http.ResponseWriter, r *http.Request) {
 }
 
 // eliminarUsuario borra una cuenta inactiva que no tenga historial asociado.
-func (a *App) eliminarUsuario(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) eliminarUsuario(w http.ResponseWriter, r *http.Request) {
 	reviewer, ok := a.exigirRevisor(w, r)
 	if !ok {
 		return
@@ -318,7 +318,7 @@ func (a *App) eliminarUsuario(w http.ResponseWriter, r *http.Request) {
 }
 
 // listarUsuariosPendientes muestra las solicitudes de registro y sus revisiones.
-func (a *App) listarUsuariosPendientes(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) listarUsuariosPendientes(w http.ResponseWriter, r *http.Request) {
 	if _, ok := a.exigirRevisor(w, r); !ok {
 		return
 	}
@@ -340,10 +340,10 @@ func (a *App) listarUsuariosPendientes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer rows.Close()
-	pending := make([]models.UsuarioPendiente, 0)
+	pending := make([]modelos.UsuarioPendiente, 0)
 	for rows.Next() {
 		// Se devuelve quién revisó la solicitud, pero no se expone la contraseña registrada.
-		var item models.UsuarioPendiente
+		var item modelos.UsuarioPendiente
 		if err := rows.Scan(&item.ID, &item.NroCedula, &item.Nombres,
 			&item.Apellidos, &item.CodigoMatricula, &item.Email,
 			&item.TelefonoCelular, &item.RoleAcceso, &item.Carrera,
@@ -362,7 +362,7 @@ func (a *App) listarUsuariosPendientes(w http.ResponseWriter, r *http.Request) {
 }
 
 // cambiarEstadoSolicitudPendiente aprueba, rechaza o reabre un registro.
-func (a *App) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Request) {
+func (a *Aplicacion) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Request) {
 	reviewer, ok := a.exigirRevisor(w, r)
 	if !ok {
 		return
@@ -418,7 +418,7 @@ func (a *App) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Req
 		}
 	case "PENDIENTE":
 		// Antes de reabrir, se comprueba que esos datos sigan disponibles.
-		var user models.Usuario
+		var user modelos.Usuario
 		err := a.DB.QueryRowContext(r.Context(), `
 			SELECT NRO_CEDULA, CODIGO_MATRICULA, EMAIL
 			FROM USUARIOS_PENDIENTES WHERE ID_USUARIO_PENDIENTE = ? AND ESTADO = 'RECHAZADO'
@@ -483,7 +483,7 @@ func (a *App) cambiarEstadoSolicitudPendiente(w http.ResponseWriter, r *http.Req
 var errorUsuarioDuplicado = errors.New("el usuario ya existe")
 
 // aprobarUsuarioPendiente crea la cuenta y marca la solicitud como aprobada en una transacción.
-func (a *App) aprobarUsuarioPendiente(r *http.Request, id, reviewerID int) error {
+func (a *Aplicacion) aprobarUsuarioPendiente(r *http.Request, id, reviewerID int) error {
 	tx, err := a.DB.BeginTx(r.Context(), nil)
 	if err != nil {
 		return err
@@ -491,7 +491,7 @@ func (a *App) aprobarUsuarioPendiente(r *http.Request, id, reviewerID int) error
 	// Si ocurre un error antes del commit, el rollback evita guardar solo una parte.
 	defer tx.Rollback()
 
-	var user models.Usuario
+	var user modelos.Usuario
 	var storedPassword string
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT NRO_CEDULA, NOMBRES, APELLIDOS, CODIGO_MATRICULA, EMAIL,
@@ -549,20 +549,20 @@ func (a *App) aprobarUsuarioPendiente(r *http.Request, id, reviewerID int) error
 }
 
 // exigirRevisor valida la sesión y comprueba que el usuario tenga un rol administrativo.
-func (a *App) exigirRevisor(w http.ResponseWriter, r *http.Request) (models.Usuario, bool) {
+func (a *Aplicacion) exigirRevisor(w http.ResponseWriter, r *http.Request) (modelos.Usuario, bool) {
 	user, ok := a.obtenerUsuarioAutenticado(w, r)
 	if !ok {
-		return models.Usuario{}, false
+		return modelos.Usuario{}, false
 	}
 	if !esRevisor(user.RoleAcceso) {
 		escribirError(w, http.StatusForbidden, "No tenés permisos para gestionar usuarios")
-		return models.Usuario{}, false
+		return modelos.Usuario{}, false
 	}
 	return user, true
 }
 
 // contarRevisoresActivos cuenta las cuentas administrativas que siguen habilitadas.
-func (a *App) contarRevisoresActivos(r *http.Request) (int, error) {
+func (a *Aplicacion) contarRevisoresActivos(r *http.Request) (int, error) {
 	var count int
 	err := a.DB.QueryRowContext(r.Context(), `
 		SELECT COUNT(*) FROM USUARIOS WHERE ACTIVO = 1
@@ -572,7 +572,7 @@ func (a *App) contarRevisoresActivos(r *http.Request) (int, error) {
 }
 
 // verificarConflictoUsuario busca otro usuario con el mismo documento, matrícula o correo.
-func (a *App) verificarConflictoUsuario(r *http.Request, user models.Usuario, excludedID int) error {
+func (a *Aplicacion) verificarConflictoUsuario(r *http.Request, user modelos.Usuario, excludedID int) error {
 	query := `
 		SELECT 1 FROM USUARIOS
 		WHERE (NRO_CEDULA = ? OR LOWER(CODIGO_MATRICULA) = LOWER(?) OR LOWER(EMAIL) = LOWER(?))
@@ -595,11 +595,11 @@ func (a *App) verificarConflictoUsuario(r *http.Request, user models.Usuario, ex
 }
 
 // leerDatosUsuario decodifica, normaliza y valida los datos recibidos para una cuenta.
-func leerDatosUsuario(w http.ResponseWriter, r *http.Request, requirePassword bool) (userInput, models.Usuario, error) {
-	var input userInput
+func leerDatosUsuario(w http.ResponseWriter, r *http.Request, requirePassword bool) (entradaUsuario, modelos.Usuario, error) {
+	var input entradaUsuario
 	if err := decodificarJSON(w, r, &input, 1<<20); err != nil {
 		escribirError(w, http.StatusBadRequest, "Datos de usuario inválidos")
-		return userInput{}, models.Usuario{}, err
+		return entradaUsuario{}, modelos.Usuario{}, err
 	}
 	input.NroCedula = strings.TrimSpace(input.NroCedula)
 	input.Nombres = strings.TrimSpace(input.Nombres)
@@ -633,11 +633,11 @@ func leerDatosUsuario(w http.ResponseWriter, r *http.Request, requirePassword bo
 			message += ", contraseña de 8 a 128 caracteres"
 		}
 		escribirError(w, http.StatusBadRequest, message)
-		return userInput{}, models.Usuario{}, errorDatosUsuarioInvalidos
+		return entradaUsuario{}, modelos.Usuario{}, errorDatosUsuarioInvalidos
 	}
 	input.NroCedula = strconv.Itoa(nationalID)
 	// El número de documento se guarda como entero en el modelo, pero llega como texto en JSON.
-	user := models.Usuario{
+	user := modelos.Usuario{
 		NroCedula:       nationalID,
 		Nombres:         input.Nombres,
 		Apellidos:       input.Apellidos,

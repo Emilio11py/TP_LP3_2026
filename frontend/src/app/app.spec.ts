@@ -2,17 +2,17 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { App } from './app';
-import { AuthService } from './core/auth.service';
-import { DatosRegistro, Usuario } from './models/usuario';
+import { Aplicacion } from './app';
+import { AutenticacionService } from './nucleo/autenticacion.service';
+import { DatosRegistro, Usuario } from './modelos/usuario';
 
-describe('App', () => {
+describe('Aplicacion', () => {
   let httpTesting: HttpTestingController;
 
   beforeEach(async () => {
     localStorage.clear();
     await TestBed.configureTestingModule({
-      imports: [App],
+      imports: [Aplicacion],
       providers: [provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     httpTesting = TestBed.inject(HttpTestingController);
@@ -21,7 +21,7 @@ describe('App', () => {
   afterEach(() => httpTesting.verify());
 
   it('shows login and registration tabs', async () => {
-    const fixture = TestBed.createComponent(App);
+    const fixture = TestBed.createComponent(Aplicacion);
     fixture.detectChanges();
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
@@ -32,8 +32,8 @@ describe('App', () => {
   });
 
   it('hides administration screens from students', () => {
-    const fixture = TestBed.createComponent(App);
-    TestBed.inject(AuthService).usuarioActual.set(usuarioDePrueba('estudiante'));
+    const fixture = TestBed.createComponent(Aplicacion);
+    TestBed.inject(AutenticacionService).usuarioActual.set(usuarioDePrueba('estudiante'));
     fixture.detectChanges();
     const navigation = fixture.nativeElement.querySelector('nav') as HTMLElement;
     expect(navigation.textContent).toContain('Panel del Estudiante');
@@ -42,8 +42,8 @@ describe('App', () => {
   });
 
   it('shows user management to administrative roles', () => {
-    const fixture = TestBed.createComponent(App);
-    TestBed.inject(AuthService).usuarioActual.set(usuarioDePrueba('dir_carrera'));
+    const fixture = TestBed.createComponent(Aplicacion);
+    TestBed.inject(AutenticacionService).usuarioActual.set(usuarioDePrueba('dir_carrera'));
     fixture.detectChanges();
     const navigation = fixture.nativeElement.querySelector('nav') as HTMLElement;
     expect(navigation.textContent).toContain('Panel Administrativo');
@@ -77,7 +77,7 @@ describe('App', () => {
   });
 
   it('submits a registration request for manual approval', () => {
-    const fixture = TestBed.createComponent(App);
+    const fixture = TestBed.createComponent(Aplicacion);
     fixture.detectChanges();
     fixture.nativeElement.querySelector('#register-tab').click();
     fixture.detectChanges();

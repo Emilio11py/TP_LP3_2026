@@ -1,4 +1,4 @@
-package services
+package servicios
 
 import (
 	"fmt"
@@ -94,7 +94,12 @@ func CalcularCreditos(idActividad int, datos DatosCalculo) (float64, error) {
 	if regla.TopePorSolicitud > 0 && creditos > regla.TopePorSolicitud {
 		creditos = regla.TopePorSolicitud
 	}
-	return math.Trunc(creditos*10) / 10, nil
+	return TruncarUnDecimal(creditos), nil
+}
+
+// TruncarUnDecimal trunca a un decimal compensando errores de representación flotante.
+func TruncarUnDecimal(valor float64) float64 {
+	return math.Trunc(valor*10+1e-9) / 10
 }
 
 func esPositivoFinito(valor float64) bool {

@@ -1,4 +1,4 @@
-package models
+package modelos
 
 // Usuario representa una cuenta; la contraseña se excluye de las respuestas JSON.
 type Usuario struct {
