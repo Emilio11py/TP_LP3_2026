@@ -1,3 +1,5 @@
+// Archivo app.ts
+// Componente raiz de Angular que decide la seccion disponible por rol y mantiene la sesion.
 import {
   ChangeDetectorRef,
   Component,
@@ -27,6 +29,10 @@ type PestanaAcceso = 'ingresar' | 'registrarme';
   selector: 'app-root',
   templateUrl: './app.html',
 })
+/**
+ * Componente raiz que decide la seccion activa por rol e inicia la sesion del usuario.
+ * El estado se conserva en sessionStorage para que la experiencia sea consistente al recargar.
+ */
 export class Aplicacion implements OnInit {
   private readonly authService = inject(AutenticacionService);
   private readonly changeDetector = inject(ChangeDetectorRef);

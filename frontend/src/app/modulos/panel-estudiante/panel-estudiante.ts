@@ -1,3 +1,5 @@
+// Archivo panel-estudiante.ts
+// Muestra el panel principal del estudiante con su progreso y solicitudes.
 import {
   ChangeDetectorRef,
   Component,
@@ -45,6 +47,10 @@ interface VistaPreviaCAE {
   styleUrl: './panel-estudiante.css',
   templateUrl: './panel-estudiante.html',
 })
+/**
+ * Panel principal del estudiante: muestra progreso, solicitudes y el flujo de alta de una nueva solicitud CAE.
+ * La vista se mantiene sincronizada con la API por medio del servicio de actualizacion.
+ */
 export class PanelEstudiante implements OnInit {
   private readonly solicitudesService = inject(SolicitudesService);
   private readonly auth = inject(AutenticacionService);

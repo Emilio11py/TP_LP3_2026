@@ -1,3 +1,5 @@
+// Archivo fecha-py.pipe.ts
+// Formatea fechas con el patron DD-MM-AAAA usado en la app.
 import { Pipe, PipeTransform } from '@angular/core';
 
 @Pipe({

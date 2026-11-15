@@ -1,3 +1,5 @@
+// Archivo gestion_usuarios.go
+// Asegura las tablas y columnas requeridas por la gestion de usuarios.
 package servicios
 
 import (

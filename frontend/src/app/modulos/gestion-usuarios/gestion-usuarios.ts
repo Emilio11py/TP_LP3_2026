@@ -1,3 +1,5 @@
+// Archivo gestion-usuarios.ts
+// Permite ver y administrar usuarios del sistema.
 import { Component, OnInit, inject } from '@angular/core';
 import { ChangeDetectorRef, DestroyRef } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -20,6 +22,10 @@ type ConfirmacionGestion =
   styleUrl: './gestion-usuarios.css',
   templateUrl: './gestion-usuarios.html',
 })
+/**
+ * Seccion de gestion de usuarios con cargas, filtros y aprobacion de registros pendientes.
+ * Se reutiliza la misma fuente de verdad del backend para que la vista no diverja del estado real.
+ */
 export class GestionUsuarios implements OnInit {
   private readonly usuariosService = inject(UsuariosService);
   private readonly actualizacion = inject(ActualizacionService);

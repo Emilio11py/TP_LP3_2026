@@ -1,3 +1,5 @@
+// Archivo modelos.go
+// Define los modelos de datos compartidos entre rutas, servicios y frontend.
 package modelos
 
 // Usuario representa una cuenta; la contraseña se excluye de las respuestas JSON.

@@ -1,3 +1,5 @@
+// Archivo aplicacion.go
+// Define el router principal, la autenticacion por token y los endpoints REST del backend.
 package controladores
 
 import (

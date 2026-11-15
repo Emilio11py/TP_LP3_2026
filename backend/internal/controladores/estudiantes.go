@@ -1,3 +1,5 @@
+// Archivo estudiantes.go
+// Lista y busca estudiantes activos para la revision y la administracion.
 package controladores
 
 import (

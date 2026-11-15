@@ -1,3 +1,5 @@
+// Archivo usuario.ts
+// Define las interfaces de usuario y registro usadas por la app.
 export interface Usuario {
   id_usuario: number;
   nro_cedula: number;

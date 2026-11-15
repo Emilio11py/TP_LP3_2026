@@ -1,3 +1,5 @@
+// Archivo main_test.go
+// Archivo del Sistema CAE.
 package main
 
 import (

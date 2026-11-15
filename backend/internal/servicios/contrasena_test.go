@@ -1,3 +1,5 @@
+// Archivo contrasena_test.go
+// Archivo del Sistema CAE.
 package servicios
 
 import (

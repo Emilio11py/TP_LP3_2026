@@ -1,3 +1,5 @@
+// Archivo autenticacion.service.ts
+// Gestiona el token, la restauracion de sesion y la autenticacion.
 import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, tap, throwError } from 'rxjs';
@@ -12,6 +14,10 @@ export const API_URL = 'http://localhost:8080/api';
 const TOKEN_KEY = 'cae_token';
 
 @Injectable({ providedIn: 'root' })
+/**
+ * Gestiona la autenticacion con el backend y mantiene el token en localStorage.
+ * El servicio tambien expone el usuario actual para que la UI se actualice cuando cambia la sesion.
+ */
 export class AutenticacionService {
   private readonly http = inject(HttpClient);
 

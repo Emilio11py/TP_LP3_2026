@@ -1,3 +1,5 @@
+// Archivo solicitudes.go
+// Asegura las tablas y columnas de solicitudes, documentos y historial.
 package servicios
 
 import (

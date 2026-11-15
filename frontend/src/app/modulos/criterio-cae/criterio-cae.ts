@@ -1,3 +1,5 @@
+// Archivo criterio-cae.ts
+// Muestra la normativa y la resolucion de creditos CAE como modal.
 import {
   ChangeDetectorRef,
   Component,
@@ -19,6 +21,10 @@ import { SolicitudesService } from '../panel-estudiante/solicitudes.service';
   styleUrl: './criterio-cae.css',
   templateUrl: './criterio-cae.html',
 })
+/**
+ * Modal de reglas CAE que explica la normativa y las condiciones de cada actividad.
+ * Sirve como referencia visual para que el estudiante entienda los topes y los calculos aplicados.
+ */
 export class CriterioCAE implements OnInit {
   private readonly solicitudesService = inject(SolicitudesService);
   private readonly actualizacion = inject(ActualizacionService);

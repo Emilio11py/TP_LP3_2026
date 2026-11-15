@@ -1,3 +1,5 @@
+// Archivo app.config.ts
+// Configura el bootstrap de Angular y el interceptor de sesion.
 import { provideHttpClient } from '@angular/common/http';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter } from '@angular/router';

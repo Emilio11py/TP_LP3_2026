@@ -1,3 +1,5 @@
+// Archivo administracion.ts
+// Archivo TypeScript del Sistema CAE.
 import { ProgresoActividad, SolicitudCAE } from '../../panel-estudiante/modelos/solicitud';
 
 export interface ResumenAdministrativo {

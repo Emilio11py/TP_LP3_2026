@@ -1,3 +1,5 @@
+// Archivo progreso.go
+// Resume el progreso por actividad sin repetir consultas a la base.
 package servicios
 
 import (

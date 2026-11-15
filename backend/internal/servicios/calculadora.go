@@ -1,3 +1,5 @@
+// Archivo calculadora.go
+// Calcula creditos CAE con las reglas de la Resolucion 33/2020 y los topes por actividad.
 package servicios
 
 import (

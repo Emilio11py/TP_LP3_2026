@@ -1,3 +1,5 @@
+// Archivo administracion.service.ts
+// Consuma la API de resumen y seguimiento administrativo.
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';

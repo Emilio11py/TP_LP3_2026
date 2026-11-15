@@ -1,3 +1,5 @@
+// Archivo main.go
+// Arranca la base SQLite y levanta el servidor HTTP del Sistema CAE.
 package main
 
 import (

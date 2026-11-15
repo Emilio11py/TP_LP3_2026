@@ -1,3 +1,5 @@
+// Archivo solicitudes.service.ts
+// Publica y consulta solicitudes CAE para el estudiante y el revisor.
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';

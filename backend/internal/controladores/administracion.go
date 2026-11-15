@@ -1,3 +1,5 @@
+// Archivo administracion.go
+// Expone los resumenes, filtros y seguimientos usados por la vista administrativa.
 package controladores
 
 import (

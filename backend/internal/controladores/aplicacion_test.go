@@ -1,3 +1,5 @@
+// Archivo aplicacion_test.go
+// Archivo del Sistema CAE.
 package controladores
 
 import (

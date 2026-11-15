@@ -1,3 +1,5 @@
+// Archivo revision.go
+// Gestiona la aprobacion, rechazo, reapertura y duplicado de solicitudes.
 package controladores
 
 import (

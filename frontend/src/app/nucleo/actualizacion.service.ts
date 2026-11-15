@@ -1,7 +1,13 @@
+// Archivo actualizacion.service.ts
+// Centraliza la actualizacion manual y automatica de los paneles.
 import { Injectable, signal } from '@angular/core';
 import { Subject, Subscription, timer } from 'rxjs';
 
 @Injectable({ providedIn: 'root' })
+/**
+ * Centraliza la actualizacion manual y automatica de los paneles del sistema.
+ * Un solo disparo refresca todos los bloques vinculados sin duplicar llamadas a la API.
+ */
 export class ActualizacionService {
   readonly actualizar$ = new Subject<boolean>();
   readonly actualizando = signal(false);

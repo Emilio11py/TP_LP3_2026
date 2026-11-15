@@ -1,3 +1,5 @@
+// Archivo main.go
+// Permite asignar un rol administrativo a una cuenta activa del sistema.
 package main
 
 import (

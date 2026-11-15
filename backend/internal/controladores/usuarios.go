@@ -1,3 +1,5 @@
+// Archivo usuarios.go
+// Administra registro, login y cambios de estado de usuarios y pendientes.
 package controladores
 
 import (

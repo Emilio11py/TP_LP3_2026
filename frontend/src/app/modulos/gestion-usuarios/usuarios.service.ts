@@ -1,3 +1,5 @@
+// Archivo usuarios.service.ts
+// Llama a los endpoints de usuarios para listar y actualizar cuentas.
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { map, Observable } from 'rxjs';

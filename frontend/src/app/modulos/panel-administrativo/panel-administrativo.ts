@@ -1,3 +1,5 @@
+// Archivo panel-administrativo.ts
+// Presenta la bandeja de solicitudes y el seguimiento administrativo.
 import {
   ChangeDetectorRef,
   Component,
@@ -41,6 +43,10 @@ type AccionFormulario = 'aprobar' | 'rechazar' | 'reabrir' | '';
   styleUrl: './panel-administrativo.css',
   templateUrl: './panel-administrativo.html',
 })
+/**
+ * Bandeja de administracion que revisa solicitudes, muestra seguimiento y permite decidir estados.
+ * El modal de revision usa la misma logica de negocio que el backend para evitar inconsistencias.
+ */
 export class PanelAdministrativo implements OnInit {
   private readonly admin = inject(AdministracionService);
   private readonly solicitudesService = inject(SolicitudesService);

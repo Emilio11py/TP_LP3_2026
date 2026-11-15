@@ -1,3 +1,5 @@
+// Archivo solicitud.ts
+// Archivo TypeScript del Sistema CAE.
 export interface SolicitudCAE {
   id_solicitud_cae: number;
   fecha_solicitud: string;

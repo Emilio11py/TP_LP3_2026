@@ -1,3 +1,5 @@
+// Archivo progreso-cae.ts
+// Muestra el resumen de progreso y la distribucion por actividad.
 import { Component, Input } from '@angular/core';
 import { FechaPyPipe } from '../fecha-py.pipe';
 import {

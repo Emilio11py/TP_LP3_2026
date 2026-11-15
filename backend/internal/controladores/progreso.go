@@ -1,3 +1,5 @@
+// Archivo progreso.go
+// Calcula el progreso de creditos CAE y publica las reglas de cada actividad.
 package controladores
 
 import (

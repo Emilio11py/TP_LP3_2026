@@ -1,3 +1,5 @@
+// Archivo contrasena.go
+// Verifica credenciales y mantiene la compatibilidad con la base local.
 package servicios
 
 import (

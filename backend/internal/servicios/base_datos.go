@@ -1,3 +1,5 @@
+// Archivo base_datos.go
+// Abre la base SQLite y valida el esquema necesario para el sistema CAE.
 package servicios
 
 import (
