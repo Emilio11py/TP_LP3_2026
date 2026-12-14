@@ -1,0 +1,21 @@
+/* Archivo resumen-carreras.css */
+/* AÑADIDO PARA EXAMEN FINAL 1 */
+.resumen-carreras { display: grid; gap: 16px; }
+.resumen-carreras-filtros { display: flex; }
+.resumen-carreras-filtros label { display: grid; gap: 6px; color: #526d82; font-size: 12px; }
+.resumen-carreras-filtros .form-input { min-width: 220px; box-sizing: border-box; padding: 9px 10px; border: 1px solid #d7e6f0; border-radius: 7px; color: #35566e; background: #fff; font: inherit; }
+.resumen-carreras-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.resumen-carreras-grid article { display: grid; gap: 8px; padding: 14px; border: 1px solid #e4edf4; border-top: 3px solid #1478b8; border-radius: 10px; background: #fff; color: #35566e; }
+.resumen-carreras-grid article:last-child { border-top-color: #246b43; }
+.resumen-carreras-grid span { color: #71869a; font-size: 12px; }
+.resumen-carreras-grid strong { color: #173d5e; font-size: 24px; }
+.resumen-carreras-tabla { width: 100%; overflow-x: auto; }
+.resumen-carreras-tabla table { width: 100%; min-width: 680px; border-collapse: collapse; }
+.resumen-carreras-tabla th, .resumen-carreras-tabla td { padding: 10px 9px; border-bottom: 1px solid #e8eff4; color: #35566e; font-size: 12px; text-align: left; }
+.resumen-carreras-tabla th { color: #71869a; }
+.resumen-carrera-barra { display: inline-block; width: 110px; height: 8px; margin-right: 8px; overflow: hidden; border-radius: 20px; background: #e8eff4; vertical-align: middle; }
+.resumen-carrera-barra span { display: block; height: 100%; min-width: 0; border-radius: 20px; background: #1478b8; }
+.resumen-carrera-barra span.resumen-carrera-completa { background: #246b43; }
+@media (max-width: 850px) {
+  .resumen-carreras-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

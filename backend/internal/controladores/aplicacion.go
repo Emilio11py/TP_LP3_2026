@@ -71,6 +71,9 @@ func CrearEnrutador(db *sql.DB, allowedOrigin string) http.Handler {
 	mux.HandleFunc("GET /api/solicitudes/{id}/historial", app.listarHistorialSolicitud)
 	mux.HandleFunc("GET /api/admin/resumen", app.obtenerResumenAdministrativo)
 	mux.HandleFunc("GET /api/admin/seguimiento", app.listarSeguimientoAdministrativo)
+	// AÑADIDO PARA EXAMEN FINAL 1 - inicio
+	mux.HandleFunc("GET /api/admin/resumen-carreras", app.obtenerResumenCarreras)
+	// AÑADIDO PARA EXAMEN FINAL 1 - fin
 	mux.HandleFunc("GET /api/solicitudes/{id}/documentos", app.listarDocumentos)
 	mux.HandleFunc("POST /api/solicitudes/{id}/documentos", app.subirDocumento)
 	mux.HandleFunc("GET /api/documentos/{id}", app.descargarDocumento)

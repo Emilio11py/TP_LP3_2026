@@ -1,0 +1,62 @@
+<!-- Archivo resumen-carreras.html -->
+<!-- AÑADIDO PARA EXAMEN FINAL 1 -->
+<section class="resumen-carreras" aria-label="Resumen por carrera">
+  <div class="resumen-carreras-filtros">
+    <label>Filtrar por carrera
+      <select class="form-input" [(ngModel)]="filtroCarrera" (ngModelChange)="alCambiarFiltro()">
+        <option value="">Todas</option>
+        @for (carrera of carrerasDisponibles; track carrera) {
+          <option [value]="carrera">{{ carrera }}</option>
+        }
+      </select>
+    </label>
+  </div>
+
+  @if (error) {
+    <p class="form-message error-message" role="alert">{{ error }}</p>
+  }
+  @if (cargando) {
+    <p class="loading-message" role="status">Cargando resumen por carrera...</p>
+  } @else if (!datos) {
+    <p class="empty-message">No hay datos disponibles.</p>
+  } @else {
+    <section class="resumen-carreras-grid" aria-label="Totales de la facultad">
+      <article><span>Total de alumnos</span><strong>{{ numeroParaguayo(datos.totales.total_alumnos) }}</strong></article>
+      <article><span>Promedio de CAE</span><strong>{{ numeroParaguayo(datos.totales.promedio_cae) }}</strong></article>
+      <article><span>Completaron los 20 CAE</span><strong>{{ numeroParaguayo(datos.totales.completaron) }}</strong></article>
+      <article><span>% de cumplimiento</span><strong>{{ numeroParaguayo(datos.totales.porcentaje_cumplimiento) }}%</strong></article>
+    </section>
+
+    @if (datos.carreras.length === 0) {
+      <p class="empty-message">No hay datos para esta carrera.</p>
+    } @else {
+      <div class="resumen-carreras-tabla">
+        <table>
+          <thead>
+            <tr><th>Carrera</th><th>Alumnos</th><th>Promedio CAE</th><th>Completaron</th><th>% cumplimiento</th></tr>
+          </thead>
+          <tbody>
+            @for (fila of datos.carreras; track fila.carrera) {
+              <tr>
+                <td><strong>{{ fila.carrera }}</strong></td>
+                <td>{{ numeroParaguayo(fila.total_alumnos) }}</td>
+                <td>{{ numeroParaguayo(fila.promedio_cae) }}</td>
+                <td>{{ numeroParaguayo(fila.completaron) }}</td>
+                <td>
+                  <div class="resumen-carrera-barra" role="progressbar"
+                    [attr.aria-label]="'Cumplimiento de ' + fila.carrera"
+                    [attr.aria-valuenow]="fila.porcentaje_cumplimiento"
+                    aria-valuemin="0" aria-valuemax="100">
+                    <span [class.resumen-carrera-completa]="fila.porcentaje_cumplimiento >= 100"
+                      [style.width.%]="fila.porcentaje_cumplimiento"></span>
+                  </div>
+                  {{ numeroParaguayo(fila.porcentaje_cumplimiento) }}%
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  }
+</section>

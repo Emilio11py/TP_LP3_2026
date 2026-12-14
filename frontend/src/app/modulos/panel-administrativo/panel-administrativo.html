@@ -55,6 +55,12 @@
       [class.active]="pestana === 'seguimiento'" (click)="cambiarPestana('seguimiento')">
       Seguimiento de alumnos
     </button>
+    <!-- AÑADIDO PARA EXAMEN FINAL 1 - inicio -->
+    <button type="button" role="tab" [attr.aria-selected]="pestana === 'resumen-carreras'"
+      [class.active]="pestana === 'resumen-carreras'" (click)="cambiarPestana('resumen-carreras')">
+      Resumen por carrera
+    </button>
+    <!-- AÑADIDO PARA EXAMEN FINAL 1 - fin -->
   </nav>
 
   @if (pestana === 'bandeja') {
@@ -142,7 +148,7 @@
         <p class="admin-count">Mostrando {{ solicitudes.length }} solicitudes</p>
       }
     </section>
-  } @else {
+  } @else if (pestana === 'seguimiento') {
     <section class="panel admin-content">
       <div class="admin-filters tracking-filters">
         <label class="admin-search">
@@ -193,6 +199,12 @@
         </div>
       }
     </section>
+  } @else {
+    <!-- AÑADIDO PARA EXAMEN FINAL 1 - inicio -->
+    <section class="panel admin-content">
+      <app-resumen-carreras />
+    </section>
+    <!-- AÑADIDO PARA EXAMEN FINAL 1 - fin -->
   }
 </section>
 

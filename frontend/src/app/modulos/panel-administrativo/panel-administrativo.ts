@@ -33,12 +33,19 @@ import {
   ResumenAdministrativo,
   SeguimientoAlumno,
 } from './modelos/administracion';
+// AÑADIDO PARA EXAMEN FINAL 1 - inicio
+import { ResumenCarrerasComponent } from './resumen-carreras';
+// AÑADIDO PARA EXAMEN FINAL 1 - fin
 
-type PestanaAdmin = 'bandeja' | 'seguimiento';
+// AÑADIDO PARA EXAMEN FINAL 1 - inicio
+type PestanaAdmin = 'bandeja' | 'seguimiento' | 'resumen-carreras';
+// AÑADIDO PARA EXAMEN FINAL 1 - fin
 type AccionFormulario = 'aprobar' | 'rechazar' | 'reabrir' | '';
 
 @Component({
-  imports: [FechaPyPipe, ProgresoCAEView, FormsModule],
+  // AÑADIDO PARA EXAMEN FINAL 1 - inicio
+  imports: [FechaPyPipe, ProgresoCAEView, FormsModule, ResumenCarrerasComponent],
+  // AÑADIDO PARA EXAMEN FINAL 1 - fin
   selector: 'app-panel-administrativo',
   styleUrl: './panel-administrativo.css',
   templateUrl: './panel-administrativo.html',
@@ -59,8 +66,14 @@ export class PanelAdministrativo implements OnInit {
 
   @ViewChild('modal') private modal?: ElementRef<HTMLElement>;
 
+  // AÑADIDO PARA EXAMEN FINAL 1 - inicio
   protected pestana: PestanaAdmin =
-    sessionStorage.getItem('sistema-cae-admin-tab') === 'seguimiento' ? 'seguimiento' : 'bandeja';
+    sessionStorage.getItem('sistema-cae-admin-tab') === 'seguimiento'
+      ? 'seguimiento'
+      : sessionStorage.getItem('sistema-cae-admin-tab') === 'resumen-carreras'
+        ? 'resumen-carreras'
+        : 'bandeja';
+  // AÑADIDO PARA EXAMEN FINAL 1 - fin
   protected readonly actividades = Array.from({ length: 8 }, (_, index) => index + 1);
   protected readonly carreras = ['Ing. Informática', 'Ing. Química', 'Ing. Industrial'];
   protected filtros: FiltrosSolicitudes = {

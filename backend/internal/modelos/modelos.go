@@ -154,3 +154,21 @@ type SeguimientoAlumno struct {
 	Cumplido              bool                `json:"cumplido"`
 	PorActividad          []ProgresoActividad `json:"por_actividad"`
 }
+
+// AÑADIDO PARA EXAMEN FINAL 1 - inicio
+// ResumenCarrera reúne los indicadores de cumplimiento de una carrera.
+type ResumenCarrera struct {
+	Carrera                string  `json:"carrera"`
+	TotalAlumnos           int     `json:"total_alumnos"`
+	PromedioCAE            float64 `json:"promedio_cae"`
+	Completaron            int     `json:"completaron"`
+	PorcentajeCumplimiento float64 `json:"porcentaje_cumplimiento"`
+}
+
+// ResumenCarreras contiene el listado por carrera y los totales aplicables.
+type ResumenCarreras struct {
+	Carreras []ResumenCarrera `json:"carreras"`
+	Totales  ResumenCarrera   `json:"totales"`
+}
+
+// AÑADIDO PARA EXAMEN FINAL 1 - fin
